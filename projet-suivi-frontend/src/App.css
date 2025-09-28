@@ -1,0 +1,100 @@
+.App {
+  min-height: 100vh;
+  background-color: #f8f9fa;
+}
+
+/* Sidebar Styles */
+.sidebar {
+  min-height: calc(100vh - 70px);
+  box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+}
+
+.sidebar .nav-link {
+  transition: all 0.3s;
+  border-radius: 5px;
+  margin-bottom: 5px;
+}
+
+.sidebar .nav-link:hover {
+  background-color: #e9ecef;
+}
+
+.sidebar .nav-link.active {
+  background-color: #0d6efd !important;
+  color: white !important;
+}
+
+/* Card Styles */
+.card {
+  border: none;
+  border-radius: 10px;
+  transition: transform 0.2s;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+}
+
+/* Progress Circle */
+.progress-circle {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 150px;
+}
+
+.progress-circle h2 {
+  font-size: 3rem;
+  font-weight: bold;
+  color: #0d6efd;
+}
+
+/* Activity Feed */
+.activity-feed p {
+  padding: 8px;
+  border-left: 3px solid #0d6efd;
+  margin-bottom: 10px;
+  background-color: #f8f9fa;
+}
+
+/* Milestone Timeline */
+.milestone-timeline .card {
+  border-left: 4px solid #dee2e6;
+  transition: all 0.3s;
+}
+
+.milestone-timeline .card:hover {
+  border-left-color: #0d6efd;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+/* Stats Card */
+.stats-card {
+  transition: all 0.3s;
+}
+
+.stats-card:hover {
+  transform: scale(1.05);
+  box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+
+/* Loading Spinner */
+.loading-spinner {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 200px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .sidebar {
+    position: static;
+    width: 100% !important;
+    min-height: auto;
+  }
+  
+  .sidebar .nav-link {
+    padding: 8px;
+  }
+}

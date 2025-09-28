@@ -1,0 +1,20 @@
+package com.example.stage_backend.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class ClientDto {
+    private Long id;
+    private String nom;
+    private String codeClient;
+    private String adresse;
+    private String telephone;
+    private String email;
+    private String contactPrincipal;
+    private boolean actif;
+    private Integer nombreProjets;
+}

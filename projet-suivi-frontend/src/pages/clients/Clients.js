@@ -1,0 +1,520 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Container,
+  Paper,
+  Typography,
+  Box,
+  Button,
+  TextField,
+  InputAdornment,
+  IconButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Grid,
+  Chip,
+  Avatar,
+  Card,
+  CardContent,
+  CardActions,
+  CircularProgress,
+  Alert,
+} from '@mui/material';
+import { DataGrid } from '@mui/x-data-grid';
+import {
+  Add,
+  Search,
+  Edit,
+  Delete,
+  Email,
+  Phone,
+  Business,
+  LocationOn,
+  Person,
+  Refresh,
+} from '@mui/icons-material';
+import { motion } from 'framer-motion';
+import { useSnackbar } from 'notistack';
+import { Formik, Form } from 'formik';
+import * as Yup from 'yup';
+import dataService from '../../services/dataService';
+
+const validationSchema = Yup.object({
+  nom: Yup.string().required('Nom requis'),
+  codeClient: Yup.string().required('Code client requis'),
+  email: Yup.string().email('Email invalide'),
+  telephone: Yup.string(),
+  adresse: Yup.string(),
+  contactPrincipal: Yup.string(),
+});
+
+function Clients() {
+  const { enqueueSnackbar } = useSnackbar();
+  const [clients, setClients] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [openDialog, setOpenDialog] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'table'
+
+  useEffect(() => {
+    loadClients();
+  }, []);
+
+  const loadClients = async () => {
+    setLoading(true);
+    try {
+      const data = await dataService.getAllClients();
+      // Ensure data is an array
+      const clientsArray = Array.isArray(data) ? data : [];
+      // Calculate nombreProjets if not provided by backend
+      const clientsWithProjectCount = clientsArray.map(client => ({
+        ...client,
+        nombreProjets: client.nombreProjets || client.projets?.length || 0
+      }));
+      setClients(clientsWithProjectCount);
+    } catch (error) {
+      enqueueSnackbar('Erreur lors du chargement des clients', { variant: 'error' });
+      console.error('Error loading clients:', error);
+      setClients([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // In handleSubmit function, generate a unique code
+const handleSubmit = async (values, { setSubmitting, resetForm }) => {
+  try {
+    if (editingClient) {
+      // Update client...
+    } else {
+      // Generate a unique code if not provided
+      if (!values.codeClient) {
+        const timestamp = Date.now();
+        values.codeClient = `CLT-${timestamp.toString().slice(-6)}`;
+      }
+      
+      const newClient = await dataService.createClient({
+        ...values,
+        actif: true,
+      });
+      
+      // Only update state if creation was successful
+      if (newClient && newClient.id) {
+        setClients(prev => [...prev, { ...newClient, nombreProjets: 0 }]);
+        enqueueSnackbar('Client créé avec succès', { variant: 'success' });
+        handleCloseDialog();
+        resetForm();
+      }
+    }
+  } catch (error) {
+    console.error('Error saving client:', error);
+    // Show the actual error message
+    const errorMessage = error.response?.data || error.message || 'Erreur lors de l\'enregistrement';
+    enqueueSnackbar(errorMessage, { variant: 'error' });
+  } finally {
+    setSubmitting(false);
+  }
+};
+
+  const handleDelete = async (id) => {
+    if (window.confirm('Êtes-vous sûr de vouloir supprimer ce client?')) {
+      try {
+        await dataService.deleteClient(id);
+        setClients(prev => prev.filter(c => c.id !== id));
+        enqueueSnackbar('Client supprimé', { variant: 'success' });
+      } catch (error) {
+        enqueueSnackbar('Erreur lors de la suppression', { variant: 'error' });
+        console.error('Error deleting client:', error);
+      }
+    }
+  };
+
+  const handleToggleActive = async (client) => {
+    try {
+      const updatedClient = await dataService.updateClient(client.id, {
+        ...client,
+        actif: !client.actif,
+      });
+      setClients(prev => prev.map(c => 
+        c.id === client.id ? { ...updatedClient, nombreProjets: updatedClient.nombreProjets || updatedClient.projets?.length || 0 } : c
+      ));
+      enqueueSnackbar(
+        `Client ${updatedClient.actif ? 'activé' : 'désactivé'} avec succès`,
+        { variant: 'success' }
+      );
+    } catch (error) {
+      enqueueSnackbar('Erreur lors de la mise à jour du statut', { variant: 'error' });
+      console.error('Error toggling client status:', error);
+    }
+  };
+
+  const handleOpenDialog = (client = null) => {
+    setEditingClient(client);
+    setOpenDialog(true);
+  };
+
+  const handleCloseDialog = () => {
+    setOpenDialog(false);
+    setEditingClient(null);
+  };
+
+  const filteredClients = clients.filter(client =>
+    client.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    client.codeClient?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    client.contactPrincipal?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  const columns = [
+    {
+      field: 'codeClient',
+      headerName: 'Code',
+      width: 120,
+    },
+    {
+      field: 'nom',
+      headerName: 'Nom',
+      flex: 1,
+      minWidth: 200,
+    },
+    {
+      field: 'contactPrincipal',
+      headerName: 'Contact',
+      width: 150,
+    },
+    {
+      field: 'email',
+      headerName: 'Email',
+      width: 200,
+    },
+    {
+      field: 'telephone',
+      headerName: 'Téléphone',
+      width: 150,
+    },
+    {
+      field: 'nombreProjets',
+      headerName: 'Projets',
+      width: 100,
+      align: 'center',
+      renderCell: (params) => params.value || 0,
+    },
+    {
+      field: 'actif',
+      headerName: 'Statut',
+      width: 100,
+      renderCell: (params) => (
+        <Chip
+          label={params.value ? 'Actif' : 'Inactif'}
+          color={params.value ? 'success' : 'default'}
+          size="small"
+        />
+      ),
+    },
+    {
+      field: 'actions',
+      headerName: 'Actions',
+      width: 120,
+      sortable: false,
+      renderCell: (params) => (
+        <Box>
+          <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
+            <Edit fontSize="small" />
+          </IconButton>
+          <IconButton size="small" onClick={() => handleDelete(params.row.id)}>
+            <Delete fontSize="small" />
+          </IconButton>
+        </Box>
+      ),
+    },
+  ];
+
+  if (loading) {
+    return (
+      <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
+        <Box display="flex" justifyContent="center" alignItems="center" minHeight="400px">
+          <CircularProgress />
+        </Box>
+      </Container>
+    );
+  }
+
+  return (
+    <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+      >
+        {/* Header */}
+        <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
+          <Typography variant="h4" fontWeight="bold">
+            Clients
+          </Typography>
+          <Box>
+            <IconButton onClick={loadClients} sx={{ mr: 1 }}>
+              <Refresh />
+            </IconButton>
+            <Button
+              variant="contained"
+              startIcon={<Add />}
+              onClick={() => handleOpenDialog()}
+              sx={{
+                background: 'linear-gradient(45deg, #1976d2 30%, #42a5f5 90%)',
+                boxShadow: '0 3px 5px 2px rgba(33, 150, 243, .3)',
+              }}
+            >
+              Nouveau client
+            </Button>
+          </Box>
+        </Box>
+
+        {/* Search Bar */}
+        <Paper sx={{ p: 2, mb: 3 }}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            placeholder="Rechercher un client..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Search />
+                </InputAdornment>
+              ),
+            }}
+          />
+        </Paper>
+
+        {/* View Toggle */}
+        <Box display="flex" justifyContent="flex-end" mb={2}>
+          <Button
+            variant={viewMode === 'grid' ? 'contained' : 'outlined'}
+            onClick={() => setViewMode('grid')}
+            sx={{ mr: 1 }}
+          >
+            Cartes
+          </Button>
+          <Button
+            variant={viewMode === 'table' ? 'contained' : 'outlined'}
+            onClick={() => setViewMode('table')}
+          >
+            Tableau
+          </Button>
+        </Box>
+
+        {/* No Data Alert */}
+        {filteredClients.length === 0 && (
+          <Alert severity="info" sx={{ mb: 3 }}>
+            {searchTerm 
+              ? 'Aucun client trouvé avec ces critères de recherche.' 
+              : 'Aucun client enregistré. Cliquez sur "Nouveau client" pour commencer.'}
+          </Alert>
+        )}
+
+        {/* Content */}
+        {viewMode === 'grid' ? (
+          <Grid container spacing={3}>
+            {filteredClients.map((client) => (
+              <Grid item xs={12} sm={6} md={4} key={client.id}>
+                <motion.div
+                  whileHover={{ scale: 1.02 }}
+                  transition={{ type: 'spring', stiffness: 300 }}
+                >
+                  <Card>
+                    <CardContent>
+                      <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+                        <Avatar sx={{ bgcolor: 'primary.main', width: 56, height: 56 }}>
+                          <Business />
+                        </Avatar>
+                        <Chip
+                          label={client.actif ? 'Actif' : 'Inactif'}
+                          color={client.actif ? 'success' : 'default'}
+                          size="small"
+                        />
+                      </Box>
+                      
+                      <Typography variant="h6" fontWeight="bold" gutterBottom>
+                        {client.nom}
+                      </Typography>
+                      
+                      <Typography variant="body2" color="text.secondary" gutterBottom>
+                        {client.codeClient}
+                      </Typography>
+
+                      <Box sx={{ mt: 2 }}>
+                        {client.contactPrincipal && (
+                          <Box display="flex" alignItems="center" mb={1}>
+                            <Person sx={{ fontSize: 16, mr: 1, color: 'text.secondary' }} />
+                            <Typography variant="body2">{client.contactPrincipal}</Typography>
+                          </Box>
+                        )}
+                        
+                        {client.email && (
+                          <Box display="flex" alignItems="center" mb={1}>
+                            <Email sx={{ fontSize: 16, mr: 1, color: 'text.secondary' }} />
+                            <Typography variant="body2" noWrap>{client.email}</Typography>
+                          </Box>
+                        )}
+                        
+                        {client.telephone && (
+                          <Box display="flex" alignItems="center" mb={1}>
+                            <Phone sx={{ fontSize: 16, mr: 1, color: 'text.secondary' }} />
+                            <Typography variant="body2">{client.telephone}</Typography>
+                          </Box>
+                        )}
+
+                        {client.adresse && (
+                          <Box display="flex" alignItems="flex-start" mb={1}>
+                            <LocationOn sx={{ fontSize: 16, mr: 1, color: 'text.secondary', mt: 0.5 }} />
+                            <Typography variant="body2" sx={{ lineHeight: 1.4 }}>
+                              {client.adresse}
+                            </Typography>
+                          </Box>
+                        )}
+                      </Box>
+
+                      <Box display="flex" justifyContent="space-between" alignItems="center" mt={2}>
+                        <Typography variant="caption" color="text.secondary">
+                          {client.nombreProjets} projet(s)
+                        </Typography>
+                      </Box>
+                    </CardContent>
+                    
+                    <CardActions>
+                      <Button size="small" onClick={() => handleOpenDialog(client)}>
+                        Modifier
+                      </Button>
+                      <Button size="small" onClick={() => handleToggleActive(client)}>
+                        {client.actif ? 'Désactiver' : 'Activer'}
+                      </Button>
+                    </CardActions>
+                  </Card>
+                </motion.div>
+              </Grid>
+            ))}
+          </Grid>
+        ) : (
+          <Paper sx={{ height: 600, width: '100%' }}>
+            <DataGrid
+              rows={filteredClients}
+              columns={columns}
+              pageSize={10}
+              rowsPerPageOptions={[10, 25, 50]}
+              checkboxSelection
+              disableSelectionOnClick
+            />
+          </Paper>
+        )}
+
+        {/* Add/Edit Dialog */}
+        <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
+          <DialogTitle>
+            {editingClient ? 'Modifier le client' : 'Nouveau client'}
+          </DialogTitle>
+          <Formik
+            initialValues={{
+              nom: editingClient?.nom || '',
+              codeClient: editingClient?.codeClient || '',
+              email: editingClient?.email || '',
+              telephone: editingClient?.telephone || '',
+              adresse: editingClient?.adresse || '',
+              contactPrincipal: editingClient?.contactPrincipal || '',
+            }}
+            validationSchema={validationSchema}
+            onSubmit={handleSubmit}
+            enableReinitialize
+          >
+            {({ values, errors, touched, handleChange, handleBlur, isSubmitting }) => (
+              <Form>
+                <DialogContent>
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        fullWidth
+                        name="nom"
+                        label="Nom du client"
+                        value={values.nom}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        error={touched.nom && Boolean(errors.nom)}
+                        helperText={touched.nom && errors.nom}
+                      />
+                    </Grid>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        fullWidth
+                        name="codeClient"
+                        label="Code client"
+                        value={values.codeClient}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        error={touched.codeClient && Boolean(errors.codeClient)}
+                        helperText={touched.codeClient && errors.codeClient}
+                      />
+                    </Grid>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        fullWidth
+                        name="contactPrincipal"
+                        label="Contact principal"
+                        value={values.contactPrincipal}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                      />
+                    </Grid>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        fullWidth
+                        name="telephone"
+                        label="Téléphone"
+                        value={values.telephone}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                      />
+                    </Grid>
+                    <Grid item xs={12}>
+                      <TextField
+                        fullWidth
+                        name="email"
+                        label="Email"
+                        type="email"
+                        value={values.email}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        error={touched.email && Boolean(errors.email)}
+                        helperText={touched.email && errors.email}
+                      />
+                    </Grid>
+                    <Grid item xs={12}>
+                      <TextField
+                        fullWidth
+                        name="adresse"
+                        label="Adresse"
+                        multiline
+                        rows={2}
+                        value={values.adresse}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                      />
+                    </Grid>
+                  </Grid>
+                </DialogContent>
+                <DialogActions>
+                  <Button onClick={handleCloseDialog}>Annuler</Button>
+                  <Button type="submit" variant="contained" disabled={isSubmitting}>
+                    {editingClient ? 'Modifier' : 'Créer'}
+                  </Button>
+                </DialogActions>
+              </Form>
+            )}
+          </Formik>
+        </Dialog>
+      </motion.div>
+    </Container>
+  );
+}
+
+export default Clients;
