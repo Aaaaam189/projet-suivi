@@ -34,7 +34,6 @@ public class ClientService {
         client.setTelephone(dto.getTelephone());
         client.setEmail(dto.getEmail());
         client.setContactPrincipal(dto.getContactPrincipal());
-        client.setActif(true);
 
         client = clientRepository.save(client);
         return convertToDto(client);
@@ -52,11 +51,6 @@ public class ClientService {
                 .collect(Collectors.toList());
     }
 
-    public List<ClientDto> getClientsActifs() {
-        return clientRepository.findByActifTrue().stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
-    }
 
     public ClientDto updateClient(Long id, ClientDto dto) {
         Client client = clientRepository.findById(id)
@@ -94,12 +88,6 @@ public class ClientService {
         clientRepository.deleteById(id);
     }
 
-    public void desactiverClient(Long id) {
-        Client client = clientRepository.findById(id)
-                .orElseThrow(() -> new RessourceNotFoundException("Client non trouvé"));
-        client.setActif(false);
-        clientRepository.save(client);
-    }
 
     private ClientDto convertToDto(Client client) {
         ClientDto dto = new ClientDto();
@@ -110,7 +98,6 @@ public class ClientService {
         dto.setTelephone(client.getTelephone());
         dto.setEmail(client.getEmail());
         dto.setContactPrincipal(client.getContactPrincipal());
-        dto.setActif(client.isActif());
         dto.setNombreProjets(client.getProjets().size());
         return dto;
     }

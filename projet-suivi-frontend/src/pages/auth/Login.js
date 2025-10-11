@@ -22,34 +22,27 @@ import {
   Email,
   Lock,
   Business,
-  Language,
 } from '@mui/icons-material';
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
 import { login } from '../../services/authService';
 import { setCredentials } from '../../store/authSlice';
-import { useLanguage } from '../../contexts/LanguageContext';
-import LanguageSwitcher from '../../components/LanguageSwitcher';
+
+const validationSchema = Yup.object({
+  email: Yup.string()
+    .email('Email invalide')
+    .required('Email requis'),
+  password: Yup.string()
+    .min(6, 'Le mot de passe doit contenir au moins 6 caractères')
+    .required('Mot de passe requis'),
+});
 
 function Login() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { enqueueSnackbar } = useSnackbar();
-  const { t, language } = useLanguage();
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-
-  // Dynamic validation schema based on language
-  const validationSchema = Yup.object({
-    email: Yup.string()
-      .email(language === 'fr' ? 'Email invalide' : 'Invalid email')
-      .required(language === 'fr' ? 'Email requis' : 'Email required'),
-    password: Yup.string()
-      .min(6, language === 'fr' 
-        ? 'Le mot de passe doit contenir au moins 6 caractères' 
-        : 'Password must be at least 6 characters')
-      .required(language === 'fr' ? 'Mot de passe requis' : 'Password required'),
-  });
 
   const handleSubmit = async (values, { setSubmitting }) => {
     setError('');
@@ -63,20 +56,11 @@ function Login() {
         role: response.role,
       }));
       
-      enqueueSnackbar(
-        language === 'fr' ? 'Connexion réussie!' : 'Login successful!', 
-        { variant: 'success' }
-      );
+      enqueueSnackbar('Connexion réussie!', { variant: 'success' });
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 
-        (language === 'fr' 
-          ? 'Erreur de connexion. Vérifiez vos identifiants.'
-          : 'Login error. Please check your credentials.'));
-      enqueueSnackbar(
-        language === 'fr' ? 'Échec de la connexion' : 'Login failed', 
-        { variant: 'error' }
-      );
+      setError(err.response?.data?.message || 'Erreur de connexion. Vérifiez vos identifiants.');
+      enqueueSnackbar('Échec de la connexion', { variant: 'error' });
     } finally {
       setSubmitting(false);
     }
@@ -91,19 +75,8 @@ function Login() {
           flexDirection: 'column',
           justifyContent: 'center',
           py: 4,
-          position: 'relative',
         }}
       >
-        {/* Language Switcher - Top Right Corner */}
-        <Box sx={{ 
-          position: 'absolute', 
-          top: 20, 
-          right: 20,
-          zIndex: 1000 
-        }}>
-          <LanguageSwitcher variant="chip" />
-        </Box>
-
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -124,12 +97,10 @@ function Login() {
             <Box sx={{ mb: 3, textAlign: 'center' }}>
               <Business sx={{ fontSize: 48, color: 'primary.main', mb: 2 }} />
               <Typography component="h1" variant="h4" fontWeight="bold" color="primary">
-                {t('auth.projectManagement')}
+                Suivi de Projet
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                {language === 'fr' 
-                  ? 'Connectez-vous à votre espace'
-                  : 'Sign in to your workspace'}
+                Connectez-vous à votre espace
               </Typography>
             </Box>
 
@@ -155,7 +126,7 @@ function Login() {
                     fullWidth
                     id="email"
                     name="email"
-                    label={t('auth.email')}
+                    label="Email"
                     type="email"
                     value={values.email}
                     onChange={handleChange}
@@ -177,7 +148,7 @@ function Login() {
                     fullWidth
                     id="password"
                     name="password"
-                    label={t('auth.password')}
+                    label="Mot de passe"
                     type={showPassword ? 'text' : 'password'}
                     value={values.password}
                     onChange={handleChange}
@@ -215,7 +186,7 @@ function Login() {
                         fontSize: '14px',
                       }}
                     >
-                      {t('auth.forgotPassword')}
+                      Mot de passe oublié ?
                     </Link>
                   </Box>
 
@@ -239,16 +210,16 @@ function Login() {
                     {isSubmitting ? (
                       <CircularProgress size={24} color="inherit" />
                     ) : (
-                      t('auth.signInButton')
+                      'Se connecter'
                     )}
                   </Button>
 
-                  <Divider sx={{ my: 3 }}>{t('auth.or')}</Divider>
+                  <Divider sx={{ my: 3 }}>ou</Divider>
 
                   {/* Sign Up Link */}
                   <Box sx={{ textAlign: 'center' }}>
                     <Typography variant="body2" color="text.secondary">
-                      {t('auth.noAccount')}{' '}
+                      Pas de compte ?{' '}
                       <Link
                         to="/signup"
                         style={{
@@ -257,7 +228,7 @@ function Login() {
                           fontWeight: 'bold',
                         }}
                       >
-                        {t('auth.signUp')}
+                        Créer un compte
                       </Link>
                     </Typography>
                   </Box>

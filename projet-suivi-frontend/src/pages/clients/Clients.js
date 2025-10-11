@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Container,
   Paper,
@@ -13,13 +13,14 @@ import {
   DialogContent,
   DialogActions,
   Grid,
-  Chip,
   Avatar,
   Card,
   CardContent,
   CardActions,
   CircularProgress,
   Alert,
+  Tooltip,
+  Chip, // Added missing import
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
@@ -33,6 +34,7 @@ import {
   LocationOn,
   Person,
   Refresh,
+  Block,
 } from '@mui/icons-material';
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
@@ -56,19 +58,16 @@ function Clients() {
   const [searchTerm, setSearchTerm] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
   const [editingClient, setEditingClient] = useState(null);
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'table'
+  const [viewMode, setViewMode] = useState('grid');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [clientToDelete, setClientToDelete] = useState(null);
 
-  useEffect(() => {
-    loadClients();
-  }, []);
-
-  const loadClients = async () => {
+  // Fixed: useCallback to prevent infinite re-renders
+  const loadClients = useCallback(async () => {
     setLoading(true);
     try {
       const data = await dataService.getAllClients();
-      // Ensure data is an array
       const clientsArray = Array.isArray(data) ? data : [];
-      // Calculate nombreProjets if not provided by backend
       const clientsWithProjectCount = clientsArray.map(client => ({
         ...client,
         nombreProjets: client.nombreProjets || client.projets?.length || 0
@@ -81,73 +80,71 @@ function Clients() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [enqueueSnackbar]);
 
-  // In handleSubmit function, generate a unique code
-const handleSubmit = async (values, { setSubmitting, resetForm }) => {
-  try {
-    if (editingClient) {
-      // Update client...
-    } else {
-      // Generate a unique code if not provided
-      if (!values.codeClient) {
-        const timestamp = Date.now();
-        values.codeClient = `CLT-${timestamp.toString().slice(-6)}`;
-      }
-      
-      const newClient = await dataService.createClient({
-        ...values,
-        actif: true,
-      });
-      
-      // Only update state if creation was successful
-      if (newClient && newClient.id) {
+  useEffect(() => {
+    loadClients();
+  }, [loadClients]); // Fixed: Added dependency
+
+  const handleSubmit = async (values, { setSubmitting, resetForm }) => {
+    try {
+      if (editingClient) {
+        const updatedClient = await dataService.updateClient(editingClient.id, values);
+        setClients(prev => prev.map(c => 
+          c.id === editingClient.id 
+            ? { ...updatedClient, nombreProjets: updatedClient.nombreProjets || updatedClient.projets?.length || 0 }
+            : c
+        ));
+        enqueueSnackbar('Client modifié avec succès', { variant: 'success' });
+      } else {
+        const newClient = await dataService.createClient(values);
         setClients(prev => [...prev, { ...newClient, nombreProjets: 0 }]);
         enqueueSnackbar('Client créé avec succès', { variant: 'success' });
-        handleCloseDialog();
-        resetForm();
       }
-    }
-  } catch (error) {
-    console.error('Error saving client:', error);
-    // Show the actual error message
-    const errorMessage = error.response?.data || error.message || 'Erreur lors de l\'enregistrement';
-    enqueueSnackbar(errorMessage, { variant: 'error' });
-  } finally {
-    setSubmitting(false);
-  }
-};
-
-  const handleDelete = async (id) => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer ce client?')) {
-      try {
-        await dataService.deleteClient(id);
-        setClients(prev => prev.filter(c => c.id !== id));
-        enqueueSnackbar('Client supprimé', { variant: 'success' });
-      } catch (error) {
-        enqueueSnackbar('Erreur lors de la suppression', { variant: 'error' });
-        console.error('Error deleting client:', error);
-      }
+      
+      handleCloseDialog();
+      resetForm();
+    } catch (error) {
+      console.error('Error saving client:', error);
+      const errorMessage = error.response?.data?.message || error.message || 'Erreur lors de l\'enregistrement';
+      enqueueSnackbar(errorMessage, { variant: 'error' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleToggleActive = async (client) => {
-    try {
-      const updatedClient = await dataService.updateClient(client.id, {
-        ...client,
-        actif: !client.actif,
-      });
-      setClients(prev => prev.map(c => 
-        c.id === client.id ? { ...updatedClient, nombreProjets: updatedClient.nombreProjets || updatedClient.projets?.length || 0 } : c
-      ));
+  const handleDeleteClick = (client) => {
+    if (client.nombreProjets > 0) {
       enqueueSnackbar(
-        `Client ${updatedClient.actif ? 'activé' : 'désactivé'} avec succès`,
-        { variant: 'success' }
+        `Impossible de supprimer ce client car il a ${client.nombreProjets} projet(s) associé(s)`,
+        { variant: 'warning' }
       );
-    } catch (error) {
-      enqueueSnackbar('Erreur lors de la mise à jour du statut', { variant: 'error' });
-      console.error('Error toggling client status:', error);
+      return;
     }
+    setClientToDelete(client);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!clientToDelete) return;
+    
+    try {
+      await dataService.deleteClient(clientToDelete.id);
+      setClients(prev => prev.filter(c => c.id !== clientToDelete.id));
+      enqueueSnackbar('Client supprimé avec succès', { variant: 'success' });
+    } catch (error) {
+      const errorMessage = error.response?.data?.message || 'Erreur lors de la suppression';
+      enqueueSnackbar(errorMessage, { variant: 'error' });
+      console.error('Error deleting client:', error);
+    } finally {
+      setDeleteDialogOpen(false);
+      setClientToDelete(null);
+    }
+  };
+
+  const handleDeleteCancel = () => {
+    setDeleteDialogOpen(false);
+    setClientToDelete(null);
   };
 
   const handleOpenDialog = (client = null) => {
@@ -198,18 +195,12 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
       headerName: 'Projets',
       width: 100,
       align: 'center',
-      renderCell: (params) => params.value || 0,
-    },
-    {
-      field: 'actif',
-      headerName: 'Statut',
-      width: 100,
       renderCell: (params) => (
-        <Chip
-          label={params.value ? 'Actif' : 'Inactif'}
-          color={params.value ? 'success' : 'default'}
-          size="small"
-        />
+        <Tooltip title={`${params.value} projet(s) associé(s)`}>
+          <Box display="flex" alignItems="center">
+            {params.value || 0}
+          </Box>
+        </Tooltip>
       ),
     },
     {
@@ -219,12 +210,29 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
       sortable: false,
       renderCell: (params) => (
         <Box>
-          <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
-            <Edit fontSize="small" />
-          </IconButton>
-          <IconButton size="small" onClick={() => handleDelete(params.row.id)}>
-            <Delete fontSize="small" />
-          </IconButton>
+          <Tooltip title="Modifier le client">
+            <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
+              <Edit fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip 
+            title={
+              params.row.nombreProjets > 0 
+                ? `Impossible de supprimer - ${params.row.nombreProjets} projet(s) associé(s)`
+                : "Supprimer le client"
+            }
+          >
+            <span>
+              <IconButton 
+                size="small" 
+                onClick={() => handleDeleteClick(params.row)}
+                disabled={params.row.nombreProjets > 0}
+                color={params.row.nombreProjets > 0 ? "default" : "error"}
+              >
+                {params.row.nombreProjets > 0 ? <Block fontSize="small" /> : <Delete fontSize="small" />}
+              </IconButton>
+            </span>
+          </Tooltip>
         </Box>
       ),
     },
@@ -250,12 +258,14 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
         {/* Header */}
         <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
           <Typography variant="h4" fontWeight="bold">
-            Clients
+            Clients ({filteredClients.length})
           </Typography>
           <Box>
-            <IconButton onClick={loadClients} sx={{ mr: 1 }}>
-              <Refresh />
-            </IconButton>
+            <Tooltip title="Actualiser la liste">
+              <IconButton onClick={loadClients} sx={{ mr: 1 }}>
+                <Refresh />
+              </IconButton>
+            </Tooltip>
             <Button
               variant="contained"
               startIcon={<Add />}
@@ -329,11 +339,16 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
                         <Avatar sx={{ bgcolor: 'primary.main', width: 56, height: 56 }}>
                           <Business />
                         </Avatar>
-                        <Chip
-                          label={client.actif ? 'Actif' : 'Inactif'}
-                          color={client.actif ? 'success' : 'default'}
-                          size="small"
-                        />
+                        {client.nombreProjets > 0 && (
+                          <Tooltip title={`${client.nombreProjets} projet(s) associé(s)`}>
+                            <Chip 
+                              label={`${client.nombreProjets} projet(s)`} 
+                              size="small" 
+                              color="primary" 
+                              variant="outlined"
+                            />
+                          </Tooltip>
+                        )}
                       </Box>
                       
                       <Typography variant="h6" fontWeight="bold" gutterBottom>
@@ -375,21 +390,31 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
                           </Box>
                         )}
                       </Box>
-
-                      <Box display="flex" justifyContent="space-between" alignItems="center" mt={2}>
-                        <Typography variant="caption" color="text.secondary">
-                          {client.nombreProjets} projet(s)
-                        </Typography>
-                      </Box>
                     </CardContent>
                     
                     <CardActions>
                       <Button size="small" onClick={() => handleOpenDialog(client)}>
                         Modifier
                       </Button>
-                      <Button size="small" onClick={() => handleToggleActive(client)}>
-                        {client.actif ? 'Désactiver' : 'Activer'}
-                      </Button>
+                      <Tooltip 
+                        title={
+                          client.nombreProjets > 0 
+                            ? `Impossible de supprimer - ${client.nombreProjets} projet(s) associé(s)`
+                            : "Supprimer le client"
+                        }
+                      >
+                        <span>
+                          <Button 
+                            size="small" 
+                            onClick={() => handleDeleteClick(client)}
+                            disabled={client.nombreProjets > 0}
+                            color={client.nombreProjets > 0 ? "default" : "error"}
+                            startIcon={client.nombreProjets > 0 ? <Block /> : <Delete />}
+                          >
+                            {client.nombreProjets > 0 ? 'Bloqué' : 'Supprimer'}
+                          </Button>
+                        </span>
+                      </Tooltip>
                     </CardActions>
                   </Card>
                 </motion.div>
@@ -403,7 +428,7 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
               columns={columns}
               pageSize={10}
               rowsPerPageOptions={[10, 25, 50]}
-              checkboxSelection
+              checkboxSelection={false}
               disableSelectionOnClick
             />
           </Paper>
@@ -435,7 +460,7 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
                       <TextField
                         fullWidth
                         name="nom"
-                        label="Nom du client"
+                        label="Nom du client *"
                         value={values.nom}
                         onChange={handleChange}
                         onBlur={handleBlur}
@@ -447,12 +472,13 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
                       <TextField
                         fullWidth
                         name="codeClient"
-                        label="Code client"
+                        label="Code client *"
                         value={values.codeClient}
                         onChange={handleChange}
                         onBlur={handleBlur}
                         error={touched.codeClient && Boolean(errors.codeClient)}
                         helperText={touched.codeClient && errors.codeClient}
+                        disabled={!!editingClient}
                       />
                     </Grid>
                     <Grid item xs={12} sm={6}>
@@ -505,12 +531,37 @@ const handleSubmit = async (values, { setSubmitting, resetForm }) => {
                 <DialogActions>
                   <Button onClick={handleCloseDialog}>Annuler</Button>
                   <Button type="submit" variant="contained" disabled={isSubmitting}>
-                    {editingClient ? 'Modifier' : 'Créer'}
+                    {isSubmitting ? 'Enregistrement...' : (editingClient ? 'Modifier' : 'Créer')}
                   </Button>
                 </DialogActions>
               </Form>
             )}
           </Formik>
+        </Dialog>
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onClose={handleDeleteCancel}>
+          <DialogTitle>Confirmer la suppression</DialogTitle>
+          <DialogContent>
+            <Typography>
+              Êtes-vous sûr de vouloir supprimer le client{' '}
+              <strong>{clientToDelete?.nom}</strong> ({clientToDelete?.codeClient}) ?
+            </Typography>
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              Cette action est irréversible. Toutes les informations du client seront définitivement supprimées.
+            </Alert>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleDeleteCancel}>Annuler</Button>
+            <Button 
+              onClick={handleDeleteConfirm} 
+              color="error" 
+              variant="contained"
+              startIcon={<Delete />}
+            >
+              Supprimer
+            </Button>
+          </DialogActions>
         </Dialog>
       </motion.div>
     </Container>

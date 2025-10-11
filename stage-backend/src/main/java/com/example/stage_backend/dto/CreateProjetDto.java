@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -17,6 +18,7 @@ public class CreateProjetDto {
     private String description;
     private LocalDateTime dateDebutPrevue;
     private LocalDateTime dateFinPrevue;
+    private List<MilestoneAssignmentDto> milestoneAssignments;
 
     public String getReferenceProjet() {
         return referenceProjet;

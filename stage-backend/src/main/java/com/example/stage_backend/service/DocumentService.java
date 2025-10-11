@@ -15,7 +15,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -37,20 +36,24 @@ public class DocumentService {
     private JalonRepository jalonRepository;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private HistoriqueProjetService historiqueService;
 
     @Autowired
     private NotificationService notificationService;
 
-    public DocumentDto uploadDocument(UploadDocumentDto dto, MultipartFile file, String userEmail) throws IOException {
+    public DocumentDto uploadDocument(UploadDocumentDto dto, MultipartFile file, User user) throws IOException {
+        // Validate file
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Le fichier est vide ou nul");
+        }
+
+        String originalFilename = file.getOriginalFilename();
+        if (originalFilename == null || originalFilename.trim().isEmpty()) {
+            throw new IllegalArgumentException("Le nom du fichier est invalide");
+        }
+
         Projet projet = projetRepository.findById(dto.getProjetId())
                 .orElseThrow(() -> new RessourceNotFoundException("Projet non trouvé"));
-
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RessourceNotFoundException("Utilisateur non trouvé"));
 
         // Créer le répertoire si nécessaire
         Path uploadDir = Paths.get(uploadPath);
@@ -58,9 +61,8 @@ public class DocumentService {
             Files.createDirectories(uploadDir);
         }
 
-        // Générer un nom de fichier unique
-        String originalFilename = file.getOriginalFilename();
-        String extension = originalFilename.substring(originalFilename.lastIndexOf("."));
+        // Générer un nom de fichier unique avec extension
+        String extension = getFileExtension(originalFilename);
         String uniqueFilename = UUID.randomUUID().toString() + extension;
         Path filePath = uploadDir.resolve(uniqueFilename);
 
@@ -88,8 +90,8 @@ public class DocumentService {
 
         // Ajouter à l'historique
         historiqueService.ajouterHistorique(projet, TypeAction.AJOUT_DOCUMENT,
-                "Ajout du document : " + document.getNom(),
-                user, null, "Type: " + document.getType());
+                "Ajout du document : " + document.getNom(), user, null,
+                "Type: " + document.getType());
 
         // Notifier le chef de projet
         if (projet.getChefProjet() != null && !projet.getChefProjet().getId().equals(user.getId())) {
@@ -100,6 +102,21 @@ public class DocumentService {
         }
 
         return convertToDto(document);
+    }
+
+    /**
+     * Safely extract file extension from filename
+     */
+    private String getFileExtension(String filename) {
+        if (filename == null || filename.trim().isEmpty()) {
+            return "";
+        }
+
+        int lastDotIndex = filename.lastIndexOf(".");
+        if (lastDotIndex > 0 && lastDotIndex < filename.length() - 1) {
+            return filename.substring(lastDotIndex);
+        }
+        return "";
     }
 
     public List<DocumentDto> getDocumentsByProjet(Long projetId) {
@@ -119,15 +136,16 @@ public class DocumentService {
                 .orElseThrow(() -> new RessourceNotFoundException("Document non trouvé"));
 
         Path filePath = Paths.get(document.getCheminFichier());
+        if (!Files.exists(filePath)) {
+            throw new IOException("Le fichier n'existe pas sur le serveur");
+        }
+
         return Files.readAllBytes(filePath);
     }
 
-    public void deleteDocument(Long id, String userEmail) throws IOException {
+    public void deleteDocument(Long id, User user) throws IOException {
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new RessourceNotFoundException("Document non trouvé"));
-
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RessourceNotFoundException("Utilisateur non trouvé"));
 
         // Supprimer le fichier physique
         Path filePath = Paths.get(document.getCheminFichier());
@@ -141,8 +159,7 @@ public class DocumentService {
 
         // Ajouter à l'historique
         historiqueService.ajouterHistorique(projet, TypeAction.MODIFICATION,
-                "Suppression du document : " + nomDocument,
-                user, null, null);
+                "Suppression du document : " + nomDocument, user, null, null);
     }
 
     public Long getTailleTotaleDocuments(Long projetId) {
@@ -163,8 +180,7 @@ public class DocumentService {
         dto.setDateUpload(document.getDateUpload());
 
         if (document.getUploadePar() != null) {
-            dto.setUploadeParNom(document.getUploadePar().getFirstname() + " " +
-                    document.getUploadePar().getLastname());
+            dto.setUploadeParNom(document.getUploadePar().getFirstname() + " " + document.getUploadePar().getLastname());
         }
 
         if (document.getJalon() != null) {

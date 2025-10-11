@@ -26,4 +26,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // Add this method if you need to find by either username or email in one query
     @Query("SELECT u FROM User u WHERE u.username = :identifier OR u.email = :identifier")
     Optional<User> findByUsernameOrEmail(@Param("identifier") String identifier);
+
+    @Query("SELECT u.id FROM User u")
+    List<Long> findAllUserIds();
 }

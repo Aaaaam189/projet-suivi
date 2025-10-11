@@ -5,7 +5,6 @@ import com.example.stage_backend.dto.CreateBonCommandeDto;
 import com.example.stage_backend.model.StatutBonCommande;
 import com.example.stage_backend.model.User;
 import com.example.stage_backend.service.BonCommandeService;
-import com.example.stage_backend.service.CustomUserDetailsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +16,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.web.multipart.MultipartFile;
+
 import java.io.IOException;
 import java.util.List;
 
@@ -30,59 +29,59 @@ public class BonCommandeController {
     private BonCommandeService bonCommandeService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_ADMIN')") // 🧾 Acheteur - création bons de commande
     public ResponseEntity<BonCommandeDto> createBonCommande(
             @RequestBody CreateBonCommandeDto dto,
             Authentication authentication) {
-
-        // Since your JWT filter sets User as principal, just cast it directly
         User currentUser = (User) authentication.getPrincipal();
-
-        // Pass the User object directly to the service
         BonCommandeDto bonCommande = bonCommandeService.createBonCommandeWithUser(dto, currentUser);
         return new ResponseEntity<>(bonCommande, HttpStatus.CREATED);
     }
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<List<BonCommandeDto>> getAllBonsCommande() {
-        List<BonCommandeDto> bonsCommande = bonCommandeService.getAllBonsCommande();
+    public ResponseEntity<List<BonCommandeDto>> getAllBonsCommande(Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        List<BonCommandeDto> bonsCommande = bonCommandeService.getAllBonsCommandeForUser(currentUser);
         return ResponseEntity.ok(bonsCommande);
     }
 
     @GetMapping("/projet/{projetId}")
-    @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<List<BonCommandeDto>> getBonsCommandeByProjet(@PathVariable Long projetId) {
-        List<BonCommandeDto> bonsCommande = bonCommandeService.getBonsCommandeByProjet(projetId);
+    @PreAuthorize("@bonCommandeService.canUserViewBonsCommande(#projetId, authentication.principal)")
+    public ResponseEntity<List<BonCommandeDto>> getBonsCommandeByProjet(@PathVariable Long projetId, Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        List<BonCommandeDto> bonsCommande = bonCommandeService.getBonsCommandeByProjetWithUser(projetId, currentUser);
         return ResponseEntity.ok(bonsCommande);
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<BonCommandeDto> getBonCommande(@PathVariable Long id) {
-        BonCommandeDto bonCommande = bonCommandeService.getBonCommande(id);
+    @PreAuthorize("@bonCommandeService.canUserViewBonCommande(#id, authentication.principal)")
+    public ResponseEntity<BonCommandeDto> getBonCommande(@PathVariable Long id, Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        BonCommandeDto bonCommande = bonCommandeService.getBonCommandeWithUser(id, currentUser);
         return ResponseEntity.ok(bonCommande);
     }
 
     @PutMapping("/{id}/statut")
-    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_ADMIN')") // 🧾 Acheteur - gestion des bons de commande
     public ResponseEntity<BonCommandeDto> updateStatutBonCommande(@PathVariable Long id,
                                                                   @RequestParam StatutBonCommande statut,
                                                                   Authentication authentication) {
-        BonCommandeDto bonCommande = bonCommandeService.updateStatutBonCommande(id, statut, authentication.getName());
+        User currentUser = (User) authentication.getPrincipal();
+        BonCommandeDto bonCommande = bonCommandeService.updateStatutBonCommande(id, statut, currentUser);
         return ResponseEntity.ok(bonCommande);
     }
 
     @GetMapping("/en-retard")
-    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
-    public ResponseEntity<List<BonCommandeDto>> getCommandesEnRetard() {
-        List<BonCommandeDto> commandes = bonCommandeService.getCommandesEnRetard();
+    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')") // 🧾 Acheteur - suivi des achats
+    public ResponseEntity<List<BonCommandeDto>> getCommandesEnRetard(Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        List<BonCommandeDto> commandes = bonCommandeService.getCommandesEnRetardForUser(currentUser);
         return ResponseEntity.ok(commandes);
     }
 
-
     @PostMapping("/{id}/upload-pdf")
-    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_ADMIN')") // 🧾 Acheteur - gestion documents
     public ResponseEntity<BonCommandeDto> uploadBonCommandePdf(
             @PathVariable Long id,
             @RequestPart("file") MultipartFile file,
@@ -97,10 +96,11 @@ public class BonCommandeController {
     }
 
     @GetMapping("/{id}/download-pdf")
-    @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<Resource> downloadBonCommandePdf(@PathVariable Long id) {
+    @PreAuthorize("@bonCommandeService.canUserViewBonCommande(#id, authentication.principal)")
+    public ResponseEntity<Resource> downloadBonCommandePdf(@PathVariable Long id, Authentication authentication) {
         try {
-            byte[] data = bonCommandeService.downloadBonCommandePdf(id);
+            User currentUser = (User) authentication.getPrincipal();
+            byte[] data = bonCommandeService.downloadBonCommandePdfWithUser(id, currentUser);
             ByteArrayResource resource = new ByteArrayResource(data);
 
             return ResponseEntity.ok()
@@ -111,5 +111,26 @@ public class BonCommandeController {
         } catch (IOException e) {
             return ResponseEntity.notFound().build();
         }
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ROLE_ADMIN')") // 👨‍💼 Administrateur - suppression
+    public ResponseEntity<Void> deleteBonCommande(@PathVariable Long id) {
+        bonCommandeService.deleteBonCommande(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/projet/{projetId}/reception")
+    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_LOGISTIQUE')")
+    public ResponseEntity<List<BonCommandeDto>> getBonsCommandeForReception(@PathVariable Long projetId) {
+        List<BonCommandeDto> bonsCommande = bonCommandeService.getBonsCommandeByProjet(projetId);
+        return ResponseEntity.ok(bonsCommande);
+    }
+
+    @GetMapping("/projet/{projetId}/expedition")
+    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_LOGISTIQUE')")
+    public ResponseEntity<List<BonCommandeDto>> getBonsCommandeForExpedition(@PathVariable Long projetId) {
+        List<BonCommandeDto> bonsCommande = bonCommandeService.getBonsCommandeByProjet(projetId);
+        return ResponseEntity.ok(bonsCommande);
     }
 }

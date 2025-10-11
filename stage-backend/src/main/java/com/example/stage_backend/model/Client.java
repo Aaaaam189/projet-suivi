@@ -28,8 +28,6 @@ public class Client {
     private String email;
     private String contactPrincipal;
 
-    @Column(nullable = false)
-    private boolean actif = true;
 
     @OneToMany(mappedBy = "client")
     private List<Projet> projets = new ArrayList<>();

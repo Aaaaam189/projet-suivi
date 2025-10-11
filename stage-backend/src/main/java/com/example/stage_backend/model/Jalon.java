@@ -52,6 +52,25 @@ public class Jalon {
 
     @Column(columnDefinition = "TEXT")
     private String commentaires;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_user_id")
+    private User assignedUser;
+
+    private LocalDateTime assignedDate;
+    private LocalDateTime dueDate;
+
+    @Enumerated(EnumType.STRING)
+    private StatutJalon previousStatut;
+
+    @Column(columnDefinition = "TEXT")
+    private String validationComment;
+
+    private LocalDateTime soumisValidationDate;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "soumis_par_id")
+    private User soumisPar;
 }
 
 // Enums for Jalon

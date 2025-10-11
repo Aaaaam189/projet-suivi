@@ -5,5 +5,6 @@ public enum StatutProjet {
     EN_COURS,
     EN_ATTENTE,
     TERMINE,
-    ANNULE
+    ANNULE,
+    BLOQUE_QUALITE
 }

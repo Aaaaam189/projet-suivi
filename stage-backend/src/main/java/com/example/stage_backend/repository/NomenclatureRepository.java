@@ -20,4 +20,13 @@ public interface NomenclatureRepository extends JpaRepository<Nomenclature, Long
 
     @Query("SELECT COUNT(n) FROM Nomenclature n WHERE n.projet.id = :projetId AND n.statut = 'A_COMMANDER'")
     Long countArticlesACommander(@Param("projetId") Long projetId);
+
+    List<Nomenclature> findAll();
+
+    @Query("SELECT n FROM Nomenclature n WHERE n.projet.chefProjet.id = :chefProjetId")
+    List<Nomenclature> findByChefProjetId(@Param("chefProjetId") Long chefProjetId);
+
+    @Query("SELECT n FROM Nomenclature n JOIN FETCH n.projet p WHERE p.chefProjet.id = :chefProjetId")
+    List<Nomenclature> findByChefProjetIdWithProject(@Param("chefProjetId") Long chefProjetId);
 }
+

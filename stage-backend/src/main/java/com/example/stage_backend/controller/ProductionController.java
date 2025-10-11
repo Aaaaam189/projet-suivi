@@ -2,6 +2,7 @@ package com.example.stage_backend.controller;
 
 import com.example.stage_backend.dto.ProductionDto;
 import com.example.stage_backend.dto.UpdateProductionDto;
+import com.example.stage_backend.model.StatutProduction;
 import com.example.stage_backend.model.User;
 import com.example.stage_backend.service.ProductionService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/production")
+@RequestMapping("/api/productions")
 @CrossOrigin(origins = "http://localhost:3000")
 public class ProductionController {
 
@@ -22,17 +23,32 @@ public class ProductionController {
     private ProductionService productionService;
 
     @PostMapping("/projet/{projetId}/start")
-    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_ADMIN')")
     public ResponseEntity<ProductionDto> startProduction(
             @PathVariable Long projetId,
+            @RequestBody(required = false) UpdateProductionDto dto,
             Authentication authentication) {
+
+        System.out.println("=== START PRODUCTION REQUEST ===");
+        System.out.println("Project ID: " + projetId);
+        System.out.println("DTO: " + dto);
+
+        // If DTO is null, create a default one
+        if (dto == null) {
+            System.out.println("DTO is null, creating default");
+            dto = new UpdateProductionDto();
+        }
+
+        System.out.println("Using DTO: " + dto);
+        System.out.println("===============================");
+
         User currentUser = (User) authentication.getPrincipal();
-        ProductionDto production = productionService.startProduction(projetId, currentUser);
+        ProductionDto production = productionService.startProduction(projetId, dto, currentUser);
         return new ResponseEntity<>(production, HttpStatus.CREATED);
     }
 
     @PutMapping("/projet/{projetId}/status")
-    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_ADMIN')")
     public ResponseEntity<ProductionDto> updateProductionStatus(
             @PathVariable Long projetId,
             @RequestBody UpdateProductionDto dto,
@@ -42,24 +58,78 @@ public class ProductionController {
         return ResponseEntity.ok(production);
     }
 
-    @GetMapping("/projet/{projetId}")
-    @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<ProductionDto> getProductionByProjet(@PathVariable Long projetId) {
-        ProductionDto production = productionService.getProductionByProjet(projetId);
+    // New endpoint for simple status update (checkbox interface)
+    @PutMapping("/projet/{projetId}/statut-simple")
+    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_ADMIN')")
+    public ResponseEntity<ProductionDto> updateProductionStatutSimple(
+            @PathVariable Long projetId,
+            @RequestParam StatutProduction statut,
+            Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        ProductionDto production = productionService.updateProductionStatutSimple(projetId, statut, currentUser);
         return ResponseEntity.ok(production);
+    }
+
+    // New endpoint to mark production as having problems
+    @PutMapping("/projet/{projetId}/probleme")
+    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_ADMIN')")
+    public ResponseEntity<ProductionDto> markAsProblem(
+            @PathVariable Long projetId,
+            @RequestParam String description,
+            Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        ProductionDto production = productionService.markAsProblem(projetId, description, currentUser);
+        return ResponseEntity.ok(production);
+    }
+
+    @GetMapping("/projet/{projetId}")
+    @PreAuthorize("@productionService.canUserViewProduction(#projetId, authentication.principal)")
+    public ResponseEntity<ProductionDto> getProductionByProjet(@PathVariable Long projetId, Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        ProductionDto production = productionService.getProductionByProjet(projetId, currentUser);
+        return ResponseEntity.ok(production);
+    }
+
+    @GetMapping
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<List<ProductionDto>> getAllProductions(Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(productionService.getAllProductionsForUser(currentUser));
     }
 
     @GetMapping("/en-cours")
     @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
-    public ResponseEntity<List<ProductionDto>> getProductionsEnCours() {
-        List<ProductionDto> productions = productionService.getProductionsEnCours();
-        return ResponseEntity.ok(productions);
+    public ResponseEntity<List<ProductionDto>> getProductionsEnCours(Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(productionService.getProductionsEnCoursForUser(currentUser));
     }
 
-    @GetMapping("/a-valider")
-    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
-    public ResponseEntity<List<ProductionDto>> getProductionsAValider() {
-        List<ProductionDto> productions = productionService.getProductionsAValider();
-        return ResponseEntity.ok(productions);
+    @GetMapping("/termines")
+    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    public ResponseEntity<List<ProductionDto>> getProductionsTermines(Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(productionService.getProductionsTerminesForUser(currentUser));
     }
+
+    @GetMapping("/problemes")
+    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    public ResponseEntity<List<ProductionDto>> getProductionsAvecProblemes(Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(productionService.getProductionsAvecProblemesForUser(currentUser));
+    }
+
+    @GetMapping("/en-retard")
+    @PreAuthorize("hasAnyRole('ROLE_RESPONSABLE_PRODUCTION', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    public ResponseEntity<List<ProductionDto>> getProductionsEnRetard(Authentication authentication) {
+        User currentUser = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(productionService.getProductionsEnRetardForUser(currentUser));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
+    public ResponseEntity<Void> deleteProduction(@PathVariable Long id) {
+        productionService.deleteProduction(id);
+        return ResponseEntity.noContent().build();
+    }
+
 }

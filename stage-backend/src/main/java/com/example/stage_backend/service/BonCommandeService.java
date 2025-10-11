@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -18,7 +19,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
 @Service
@@ -46,14 +46,23 @@ public class BonCommandeService {
     @Autowired
     private NotificationService notificationService;
 
-    public BonCommandeDto createBonCommandeWithUser(CreateBonCommandeDto dto, User user) {
+    @Autowired
+    private MilestoneValidationService milestoneValidationService;
+
+    public BonCommandeDto createBonCommandeWithUser(CreateBonCommandeDto dto, User currentUser) {
+        MilestoneValidationService.ValidationResult validation =
+                milestoneValidationService.canCreateBonCommande(dto.getProjetId(), currentUser);
+
+        if (!validation.isValid()) {
+            throw new IllegalStateException("Cannot create Bon de Commande: " + validation.getMessage());
+        }
+
         Projet projet = projetRepository.findById(dto.getProjetId())
                 .orElseThrow(() -> new RessourceNotFoundException("Projet non trouvé"));
 
         Fournisseur fournisseur = fournisseurRepository.findById(dto.getFournisseurId())
                 .orElseThrow(() -> new RessourceNotFoundException("Fournisseur non trouvé"));
 
-        // We already have the user, no need to look it up
         String numeroBon = generateNumeroBon();
 
         BonCommande bonCommande = new BonCommande();
@@ -64,7 +73,7 @@ public class BonCommandeService {
         bonCommande.setDateLivraisonPrevue(dto.getDateLivraisonPrevue());
         bonCommande.setNotes(dto.getNotes());
         bonCommande.setStatut(StatutBonCommande.BROUILLON);
-        bonCommande.setCreePar(user);
+        bonCommande.setCreePar(currentUser);
 
         bonCommande = bonCommandeRepository.save(bonCommande);
 
@@ -110,15 +119,44 @@ public class BonCommandeService {
         // Add to history
         historiqueService.ajouterHistorique(projet, TypeAction.AJOUT_BON_COMMANDE,
                 "Création du bon de commande " + numeroBon,
-                user, null, "Montant: " + montantTotal);
+                currentUser, null, "Montant: " + montantTotal);
 
         // Notify project manager
-        if (projet.getChefProjet() != null && !projet.getChefProjet().getId().equals(user.getId())) {
+        if (projet.getChefProjet() != null && !projet.getChefProjet().getId().equals(currentUser.getId())) {
             notificationService.creerNotification(projet.getChefProjet(),
                     "Nouveau bon de commande",
                     "Un bon de commande a été créé pour le projet " + projet.getReferenceProjet(),
                     TypeNotification.BON_COMMANDE_CREE, projet);
         }
+
+        return convertToDto(bonCommande);
+    }
+
+    public BonCommandeDto updateStatutBonCommande(Long id, StatutBonCommande nouveauStatut, User user) {
+        BonCommande bonCommande = bonCommandeRepository.findById(id)
+                .orElseThrow(() -> new RessourceNotFoundException("Bon de commande non trouvé"));
+
+        // ADDITIONAL VALIDATION: If changing to VALIDE or ENVOYE, check milestones
+        if ((nouveauStatut == StatutBonCommande.VALIDE || nouveauStatut == StatutBonCommande.ENVOYE) &&
+                bonCommande.getStatut() == StatutBonCommande.BROUILLON) {
+
+            MilestoneValidationService.ValidationResult validation =
+                    milestoneValidationService.canCreateBonCommande(bonCommande.getProjet().getId(), user);
+
+            if (!validation.isValid()) {
+                throw new IllegalStateException("Cannot validate Bon de Commande: " + validation.getMessage());
+            }
+        }
+
+        StatutBonCommande ancienStatut = bonCommande.getStatut();
+        bonCommande.setStatut(nouveauStatut);
+
+        bonCommande = bonCommandeRepository.save(bonCommande);
+
+        // Add to history
+        historiqueService.ajouterHistorique(bonCommande.getProjet(), TypeAction.CHANGEMENT_STATUT,
+                "Changement de statut du bon de commande " + bonCommande.getNumeroBon(),
+                user, ancienStatut.toString(), nouveauStatut.toString());
 
         return convertToDto(bonCommande);
     }
@@ -141,31 +179,106 @@ public class BonCommandeService {
         return convertToDto(bonCommande);
     }
 
-    public BonCommandeDto updateStatutBonCommande(Long id, StatutBonCommande nouveauStatut, String userEmail) {
-        BonCommande bonCommande = bonCommandeRepository.findById(id)
-                .orElseThrow(() -> new RessourceNotFoundException("Bon de commande non trouvé"));
-
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RessourceNotFoundException("Utilisateur non trouvé"));
-
-        StatutBonCommande ancienStatut = bonCommande.getStatut();
-        bonCommande.setStatut(nouveauStatut);
-
-        bonCommande = bonCommandeRepository.save(bonCommande);
-
-        // Ajouter à l'historique
-        historiqueService.ajouterHistorique(bonCommande.getProjet(), TypeAction.CHANGEMENT_STATUT,
-                "Changement de statut du bon de commande " + bonCommande.getNumeroBon(),
-                user, ancienStatut.toString(), nouveauStatut.toString());
-
-        return convertToDto(bonCommande);
-    }
-
     public List<BonCommandeDto> getCommandesEnRetard() {
         LocalDate today = LocalDate.now();
         return bonCommandeRepository.findCommandesEnRetard(today).stream()
                 .map(this::convertToDto)
                 .collect(Collectors.toList());
+    }
+
+    // New methods for user-based access
+    public List<BonCommandeDto> getAllBonsCommandeForUser(User user) {
+        // Role-based filtering
+        switch(user.getRole()) {
+            case ROLE_ADMIN:
+                return getAllBonsCommande();
+            case ROLE_CHEF_PROJET:
+                // Get Bons Commande for projects managed by this chef de projet
+                return bonCommandeRepository.findByProjetChefProjetId(user.getId()).stream()
+                        .map(this::convertToDto)
+                        .collect(Collectors.toList());
+            case ROLE_ACHETEUR:
+                return getAllBonsCommande(); // Acheteurs can see all Bons Commande
+            default:
+                return new ArrayList<>();
+        }
+    }
+
+    // FIXED: Renamed method to avoid recursive call
+    public List<BonCommandeDto> getBonsCommandeByProjetWithUser(Long projetId, User user) {
+        // Check access first
+        if (!canUserViewBonsCommande(projetId, user)) {
+            throw new RuntimeException("Access denied");
+        }
+        // Call the repository method directly instead of recursive call
+        return bonCommandeRepository.findByProjetId(projetId).stream()
+                .map(this::convertToDto)
+                .collect(Collectors.toList());
+    }
+
+    // FIXED: Renamed method to avoid confusion
+    public BonCommandeDto getBonCommandeWithUser(Long id, User user) {
+        BonCommande bonCommande = bonCommandeRepository.findById(id)
+                .orElseThrow(() -> new RessourceNotFoundException("Bon de commande non trouvé"));
+
+        if (!canUserViewBonCommande(id, user)) {
+            throw new RuntimeException("Access denied");
+        }
+
+        return convertToDto(bonCommande);
+    }
+
+    public List<BonCommandeDto> getCommandesEnRetardForUser(User user) {
+        // For now, return all delayed commands for authorized users
+        if (user.getRole() == Role.ROLE_ADMIN ||
+                user.getRole() == Role.ROLE_CHEF_PROJET ||
+                user.getRole() == Role.ROLE_ACHETEUR) {
+            return getCommandesEnRetard();
+        }
+        return new ArrayList<>();
+    }
+
+    // FIXED: Renamed method
+    public byte[] downloadBonCommandePdfWithUser(Long id, User user) throws IOException {
+        // Check access
+        if (!canUserViewBonCommande(id, user)) {
+            throw new RuntimeException("Access denied");
+        }
+        return downloadBonCommandePdf(id);
+    }
+
+    // Access control methods
+    public boolean canUserViewBonsCommande(Long projetId, User user) {
+        if (user.getRole() == Role.ROLE_ADMIN) return true;
+
+        Projet projet = projetRepository.findById(projetId).orElse(null);
+        if (projet == null) return false;
+
+        if (user.getRole() == Role.ROLE_CHEF_PROJET &&
+                projet.getChefProjet() != null &&
+                projet.getChefProjet().getId().equals(user.getId())) {
+            return true;
+        }
+
+        if (user.getRole() == Role.ROLE_ACHETEUR) {
+            return true;
+        }
+
+        // ADD LOGISTIQUE ROLE FOR RECEPTIONS
+        if (user.getRole() == Role.ROLE_LOGISTIQUE) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public boolean canUserViewBonCommande(Long bonCommandeId, User user) {
+        if (user.getRole() == Role.ROLE_ADMIN) return true;
+
+        BonCommande bonCommande = bonCommandeRepository.findById(bonCommandeId).orElse(null);
+        if (bonCommande == null) return false;
+
+        return canUserViewBonsCommande(bonCommande.getProjet().getId(), user);
     }
 
     private String generateNumeroBon() {
@@ -198,7 +311,7 @@ public class BonCommandeService {
             dto.setCreeParNom(bonCommande.getCreePar().getFirstname() + " " + bonCommande.getCreePar().getLastname());
         }
 
-        // Convertir les lignes
+        // Convert lines
         List<LigneBonCommandeDto> lignesDto = bonCommande.getLignes().stream()
                 .map(this::convertLigneToDto)
                 .collect(Collectors.toList());
@@ -221,7 +334,6 @@ public class BonCommandeService {
         dto.setUnite(ligne.getUnite());
         dto.setPrixUnitaire(ligne.getPrixUnitaire());
         dto.setMontantLigne(ligne.getMontantLigne());
-        dto.setQuantite(ligne.getQuantite());
 
         return dto;
     }
@@ -266,5 +378,17 @@ public class BonCommandeService {
 
         Path filePath = Paths.get(bonCommande.getFichierPdf());
         return Files.readAllBytes(filePath);
+    }
+
+    public void deleteBonCommande(Long id) {
+        BonCommande bonCommande = bonCommandeRepository.findById(id)
+                .orElseThrow(() -> new RessourceNotFoundException("Bon de commande non trouvé"));
+
+        // Check if bon commande can be deleted (no receptions, etc.)
+        if (!bonCommande.getReceptions().isEmpty()) {
+            throw new RuntimeException("Impossible de supprimer ce bon de commande car il a des réceptions associées");
+        }
+
+        bonCommandeRepository.deleteById(id);
     }
 }

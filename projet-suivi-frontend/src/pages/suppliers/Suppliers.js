@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Container,
   Paper,
@@ -13,13 +13,13 @@ import {
   DialogContent,
   DialogActions,
   Grid,
-  Chip,
   Avatar,
   Card,
   CardContent,
   CardActions,
   CircularProgress,
   Alert,
+  Tooltip,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import {
@@ -29,12 +29,11 @@ import {
   Delete,
   Email,
   Phone,
-  Business,
-  LocationOn,
   Person,
   Refresh,
   LocalShipping,
   Schedule,
+  LocationOn,
 } from '@mui/icons-material';
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
@@ -60,26 +59,27 @@ function Suppliers() {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
   const [viewMode, setViewMode] = useState('grid');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [supplierToDelete, setSupplierToDelete] = useState(null);
+
+  const loadSuppliers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await dataService.getAllSuppliers();
+      const suppliersArray = Array.isArray(data) ? data : [];
+      setSuppliers(suppliersArray);
+    } catch (error) {
+      enqueueSnackbar('Erreur lors du chargement des fournisseurs', { variant: 'error' });
+      console.error('Error loading suppliers:', error);
+      setSuppliers([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [enqueueSnackbar]);
 
   useEffect(() => {
-  loadSuppliers();
-}, []);
-
-const loadSuppliers = async () => {
-  setLoading(true);
-  try {
-    const data = await dataService.getAllSuppliers();   // <-- service call
-    const suppliersArray = Array.isArray(data) ? data : [];
-    setSuppliers(suppliersArray);
-  } catch (error) {
-    enqueueSnackbar('Erreur lors du chargement des fournisseurs', { variant: 'error' });
-    console.error('Error loading suppliers:', error);
-    setSuppliers([]);
-  } finally {
-    setLoading(false);
-  }
-};
-
+    loadSuppliers();
+  }, [loadSuppliers]);
 
   const handleSubmit = async (values, { setSubmitting, resetForm }) => {
     try {
@@ -90,10 +90,7 @@ const loadSuppliers = async () => {
         ));
         enqueueSnackbar('Fournisseur modifié avec succès', { variant: 'success' });
       } else {
-        const newSupplier = await dataService.createSupplier({
-          ...values,
-          actif: true,
-        });
+        const newSupplier = await dataService.createSupplier(values);
         setSuppliers(prev => [...prev, newSupplier]);
         enqueueSnackbar('Fournisseur créé avec succès', { variant: 'success' });
       }
@@ -101,43 +98,39 @@ const loadSuppliers = async () => {
       handleCloseDialog();
       resetForm();
     } catch (error) {
-      enqueueSnackbar('Erreur lors de l\'enregistrement', { variant: 'error' });
       console.error('Error saving supplier:', error);
+      const errorMessage = error.response?.data?.message || error.message || 'Erreur lors de l\'enregistrement';
+      enqueueSnackbar(errorMessage, { variant: 'error' });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDelete = async (id) => {
-    if (window.confirm('Êtes-vous sûr de vouloir supprimer ce fournisseur?')) {
-      try {
-        await dataService.deleteSupplier(id);
-        setSuppliers(prev => prev.filter(s => s.id !== id));
-        enqueueSnackbar('Fournisseur supprimé', { variant: 'success' });
-      } catch (error) {
-        enqueueSnackbar('Erreur lors de la suppression', { variant: 'error' });
-        console.error('Error deleting supplier:', error);
-      }
+  const handleDeleteClick = (supplier) => {
+    setSupplierToDelete(supplier);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!supplierToDelete) return;
+    
+    try {
+      await dataService.deleteSupplier(supplierToDelete.id);
+      setSuppliers(prev => prev.filter(s => s.id !== supplierToDelete.id));
+      enqueueSnackbar('Fournisseur supprimé avec succès', { variant: 'success' });
+    } catch (error) {
+      console.error('Error deleting supplier:', error);
+      const errorMessage = error.response?.data?.message || 'Erreur lors de la suppression';
+      enqueueSnackbar(errorMessage, { variant: 'error' });
+    } finally {
+      setDeleteDialogOpen(false);
+      setSupplierToDelete(null);
     }
   };
 
-  const handleToggleActive = async (supplier) => {
-    try {
-      const updatedSupplier = await dataService.updateSupplier(supplier.id, {
-        ...supplier,
-        actif: !supplier.actif,
-      });
-      setSuppliers(prev => prev.map(s => 
-        s.id === supplier.id ? updatedSupplier : s
-      ));
-      enqueueSnackbar(
-        `Fournisseur ${updatedSupplier.actif ? 'activé' : 'désactivé'} avec succès`,
-        { variant: 'success' }
-      );
-    } catch (error) {
-      enqueueSnackbar('Erreur lors de la mise à jour du statut', { variant: 'error' });
-      console.error('Error toggling supplier status:', error);
-    }
+  const handleDeleteCancel = () => {
+    setDeleteDialogOpen(false);
+    setSupplierToDelete(null);
   };
 
   const handleOpenDialog = (supplier = null) => {
@@ -191,30 +184,26 @@ const loadSuppliers = async () => {
       renderCell: (params) => params.value ? `${params.value} j` : '-',
     },
     {
-      field: 'actif',
-      headerName: 'Statut',
-      width: 100,
-      renderCell: (params) => (
-        <Chip
-          label={params.value ? 'Actif' : 'Inactif'}
-          color={params.value ? 'success' : 'default'}
-          size="small"
-        />
-      ),
-    },
-    {
       field: 'actions',
       headerName: 'Actions',
       width: 120,
       sortable: false,
       renderCell: (params) => (
         <Box>
-          <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
-            <Edit fontSize="small" />
-          </IconButton>
-          <IconButton size="small" onClick={() => handleDelete(params.row.id)}>
-            <Delete fontSize="small" />
-          </IconButton>
+          <Tooltip title="Modifier le fournisseur">
+            <IconButton size="small" onClick={() => handleOpenDialog(params.row)}>
+              <Edit fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Supprimer le fournisseur">
+            <IconButton 
+              size="small" 
+              onClick={() => handleDeleteClick(params.row)}
+              color="error"
+            >
+              <Delete fontSize="small" />
+            </IconButton>
+          </Tooltip>
         </Box>
       ),
     },
@@ -240,12 +229,14 @@ const loadSuppliers = async () => {
         {/* Header */}
         <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
           <Typography variant="h4" fontWeight="bold">
-            Fournisseurs
+            Fournisseurs ({filteredSuppliers.length})
           </Typography>
           <Box>
-            <IconButton onClick={loadSuppliers} sx={{ mr: 1 }}>
-              <Refresh />
-            </IconButton>
+            <Tooltip title="Actualiser la liste">
+              <IconButton onClick={loadSuppliers} sx={{ mr: 1 }}>
+                <Refresh />
+              </IconButton>
+            </Tooltip>
             <Button
               variant="contained"
               startIcon={<Add />}
@@ -319,11 +310,6 @@ const loadSuppliers = async () => {
                         <Avatar sx={{ bgcolor: 'primary.main', width: 56, height: 56 }}>
                           <LocalShipping />
                         </Avatar>
-                        <Chip
-                          label={supplier.actif ? 'Actif' : 'Inactif'}
-                          color={supplier.actif ? 'success' : 'default'}
-                          size="small"
-                        />
                       </Box>
                       
                       <Typography variant="h6" fontWeight="bold" gutterBottom>
@@ -380,8 +366,13 @@ const loadSuppliers = async () => {
                       <Button size="small" onClick={() => handleOpenDialog(supplier)}>
                         Modifier
                       </Button>
-                      <Button size="small" onClick={() => handleToggleActive(supplier)}>
-                        {supplier.actif ? 'Désactiver' : 'Activer'}
+                      <Button 
+                        size="small" 
+                        onClick={() => handleDeleteClick(supplier)}
+                        color="error"
+                        startIcon={<Delete />}
+                      >
+                        Supprimer
                       </Button>
                     </CardActions>
                   </Card>
@@ -396,7 +387,7 @@ const loadSuppliers = async () => {
               columns={columns}
               pageSize={10}
               rowsPerPageOptions={[10, 25, 50]}
-              checkboxSelection
+              checkboxSelection={false}
               disableSelectionOnClick
             />
           </Paper>
@@ -429,7 +420,7 @@ const loadSuppliers = async () => {
                       <TextField
                         fullWidth
                         name="nom"
-                        label="Nom du fournisseur"
+                        label="Nom du fournisseur *"
                         value={values.nom}
                         onChange={handleChange}
                         onBlur={handleBlur}
@@ -441,12 +432,13 @@ const loadSuppliers = async () => {
                       <TextField
                         fullWidth
                         name="codeFournisseur"
-                        label="Code fournisseur"
+                        label="Code fournisseur *"
                         value={values.codeFournisseur}
                         onChange={handleChange}
                         onBlur={handleBlur}
                         error={touched.codeFournisseur && Boolean(errors.codeFournisseur)}
                         helperText={touched.codeFournisseur && errors.codeFournisseur}
+                        disabled={!!editingSupplier}
                       />
                     </Grid>
                     <Grid item xs={12} sm={6}>
@@ -512,12 +504,37 @@ const loadSuppliers = async () => {
                 <DialogActions>
                   <Button onClick={handleCloseDialog}>Annuler</Button>
                   <Button type="submit" variant="contained" disabled={isSubmitting}>
-                    {editingSupplier ? 'Modifier' : 'Créer'}
+                    {isSubmitting ? 'Enregistrement...' : (editingSupplier ? 'Modifier' : 'Créer')}
                   </Button>
                 </DialogActions>
               </Form>
             )}
           </Formik>
+        </Dialog>
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onClose={handleDeleteCancel}>
+          <DialogTitle>Confirmer la suppression</DialogTitle>
+          <DialogContent>
+            <Typography>
+              Êtes-vous sûr de vouloir supprimer le fournisseur{' '}
+              <strong>{supplierToDelete?.nom}</strong> ({supplierToDelete?.codeFournisseur}) ?
+            </Typography>
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              Cette action est irréversible. Toutes les informations du fournisseur seront définitivement supprimées.
+            </Alert>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleDeleteCancel}>Annuler</Button>
+            <Button 
+              onClick={handleDeleteConfirm} 
+              color="error" 
+              variant="contained"
+              startIcon={<Delete />}
+            >
+              Supprimer
+            </Button>
+          </DialogActions>
         </Dialog>
       </motion.div>
     </Container>

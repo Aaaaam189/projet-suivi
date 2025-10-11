@@ -19,21 +19,21 @@ public class ClientController {
     private ClientService clientService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')") // Add ROLE_ prefix
+    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
     public ResponseEntity<ClientDto> createClient(@RequestBody ClientDto dto) {
         ClientDto client = clientService.createClient(dto);
         return new ResponseEntity<>(client, HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')") // Add ROLE_ prefix
+    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
     public ResponseEntity<ClientDto> updateClient(@PathVariable Long id, @RequestBody ClientDto dto) {
         ClientDto client = clientService.updateClient(id, dto);
         return ResponseEntity.ok(client);
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ROLE_ADMIN')") // Add ROLE_ prefix
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public ResponseEntity<Void> deleteClient(@PathVariable Long id) {
         clientService.deleteClient(id);
         return ResponseEntity.noContent().build();
@@ -46,11 +46,6 @@ public class ClientController {
         return ResponseEntity.ok(clients);
     }
 
-    @GetMapping("/actifs")
-    public ResponseEntity<List<ClientDto>> getClientsActifs() {
-        List<ClientDto> clients = clientService.getClientsActifs();
-        return ResponseEntity.ok(clients);
-    }
 
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
@@ -59,10 +54,5 @@ public class ClientController {
         return ResponseEntity.ok(client);
     }
 
-    @PutMapping("/{id}/desactiver")
-    @PreAuthorize("hasRole('ROLE_ADMIN')")
-    public ResponseEntity<Void> desactiverClient(@PathVariable Long id) {
-        clientService.desactiverClient(id);
-        return ResponseEntity.ok().build();
-    }
+
 }

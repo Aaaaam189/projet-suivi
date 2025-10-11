@@ -43,7 +43,11 @@ public class DashboardService {
     @Autowired
     private ProjetService projetService; // To convert Projet to ProjetDto
 
+    // UPDATED: Enhanced dashboard to use user assignment-based filtering
     public DashboardDto getDashboardStats(User user) {
+        System.out.println("=== Getting dashboard stats for user: " + user.getEmail() + " ===");
+        System.out.println("User role: " + user.getRole());
+
         // Route to appropriate dashboard based on role
         switch(user.getRole()) {
             case ROLE_ADMIN:
@@ -51,11 +55,11 @@ public class DashboardService {
             case ROLE_CHEF_PROJET:
                 return getChefProjetDashboard(user);
             case ROLE_ACHETEUR:
-                return getAcheteurDashboard();
+                return getAcheteurDashboard(user);
             case ROLE_RESPONSABLE_PRODUCTION:
-                return getProductionDashboard();
+                return getProductionDashboard(user);
             case ROLE_LOGISTIQUE:
-                return getLogistiqueDashboard();
+                return getLogistiqueDashboard(user);
             case ROLE_EMPLOYEE:
                 return getEmployeeDashboard(user);
             default:
@@ -97,16 +101,24 @@ public class DashboardService {
     private DashboardDto getChefProjetDashboard(User user) {
         DashboardDto dto = new DashboardDto();
 
-        // Only projects where user is chef de projet
-        dto.setTotalProjets((long) projetRepository.findByChefProjetId(user.getId()).size());
-        dto.setProjetsEnCours((long) findProjetsByChefAndStatut(user.getId(), StatutProjet.EN_COURS).size());
+        // Use assignment-based filtering
+        List<ProjetDto> userProjects = projetService.getAccessibleProjectsForUser(user);
 
-        // Jalons to validate for their projects - simplified query
-        dto.setJalonsAValider((long) jalonRepository.findJalonsEnCoursByChefProjet(user.getId()).size());
+        dto.setTotalProjets((long) userProjects.size());
+        dto.setProjetsEnCours((long) userProjects.stream()
+                .filter(p -> p.getStatut() == StatutProjet.EN_COURS)
+                .count());
+        dto.setProjetsTermines((long) userProjects.stream()
+                .filter(p -> p.getStatut() == StatutProjet.TERMINE)
+                .count());
 
-        // Team projects statistics
-        List<ProjetDto> projets = findTop5ProjetsByChefProjet(user.getId());
-        dto.setProjetsDerniers(projets);
+        // Jalons to validate for their projects
+        List<JalonDto> jalonsAValider = projetService.getJalonsAValiderForUser(user);
+        dto.setJalonsAValider((long) jalonsAValider.size());
+
+        // Recent projects
+        List<ProjetDto> recentProjects = projetService.getRecentProjectsForUser(user, 5);
+        dto.setProjetsDerniers(recentProjects);
 
         dto.setUserRole("CHEF_PROJET");
         dto.setFullAccess(false);
@@ -114,8 +126,13 @@ public class DashboardService {
         return dto;
     }
 
-    private DashboardDto getAcheteurDashboard() {
+    // UPDATED: Acheteur dashboard with assignment-based filtering
+    private DashboardDto getAcheteurDashboard(User user) {
         DashboardDto dto = new DashboardDto();
+
+        // Use assignment-based filtering for projects
+        List<ProjetDto> userProjects = projetService.getAccessibleProjectsForUser(user);
+        dto.setTotalProjets((long) userProjects.size());
 
         // Purchase order focused metrics
         dto.setTotalBonsCommande(bonCommandeRepository.count());
@@ -126,14 +143,23 @@ public class DashboardService {
         // Nomenclature items to order - simplified
         dto.setArticlesACommander(countNomenclatureByStatut(StatutNomenclature.A_COMMANDER));
 
+        // Recent projects for this user
+        List<ProjetDto> recentProjects = projetService.getRecentProjectsForUser(user, 5);
+        dto.setProjetsDerniers(recentProjects);
+
         dto.setUserRole("ACHETEUR");
         dto.setFullAccess(false);
 
         return dto;
     }
 
-    private DashboardDto getProductionDashboard() {
+    // UPDATED: Production dashboard with assignment-based filtering
+    private DashboardDto getProductionDashboard(User user) {
         DashboardDto dto = new DashboardDto();
+
+        // Use assignment-based filtering for projects
+        List<ProjetDto> userProjects = projetService.getAccessibleProjectsForUser(user);
+        dto.setTotalProjets((long) userProjects.size());
 
         // Production focused metrics - simplified
         dto.setProductionsEnCours(countProductionByStatut(StatutProduction.EN_COURS));
@@ -143,20 +169,33 @@ public class DashboardService {
         // Production queue
         dto.setProductionsEnAttente(countProductionByStatut(StatutProduction.NON_DEMARRE));
 
+        // Recent projects for this user
+        List<ProjetDto> recentProjects = projetService.getRecentProjectsForUser(user, 5);
+        dto.setProjetsDerniers(recentProjects);
+
         dto.setUserRole("RESPONSABLE_PRODUCTION");
         dto.setFullAccess(false);
 
         return dto;
     }
 
-    private DashboardDto getLogistiqueDashboard() {
+    // UPDATED: Logistique dashboard with assignment-based filtering
+    private DashboardDto getLogistiqueDashboard(User user) {
         DashboardDto dto = new DashboardDto();
+
+        // Use assignment-based filtering for projects
+        List<ProjetDto> userProjects = projetService.getAccessibleProjectsForUser(user);
+        dto.setTotalProjets((long) userProjects.size());
 
         // Shipping focused metrics - simplified
         dto.setExpeditionsEnPreparation(countExpeditionByStatut(StatutExpedition.EN_PREPARATION));
         dto.setExpeditionsExpediees(countExpeditionByStatut(StatutExpedition.EXPEDIEE));
         dto.setExpeditionsLivrees(countExpeditionByStatut(StatutExpedition.LIVREE));
         dto.setExpeditionsRetard((long) expeditionRepository.findExpeditionsEnRetard(LocalDateTime.now()).size());
+
+        // Recent projects for this user
+        List<ProjetDto> recentProjects = projetService.getRecentProjectsForUser(user, 5);
+        dto.setProjetsDerniers(recentProjects);
 
         dto.setUserRole("LOGISTIQUE");
         dto.setFullAccess(false);
@@ -170,6 +209,11 @@ public class DashboardService {
         // Very limited view - only assigned tasks and notifications
         dto.setNotificationsNonLues(countUnreadNotifications(user.getId()));
         dto.setTachesAssignees(0L); // Implement later if needed
+
+        // Employees don't see projects in their dashboard
+        dto.setTotalProjets(0L);
+        dto.setProjetsEnCours(0L);
+        dto.setProjetsTermines(0L);
 
         dto.setUserRole("EMPLOYEE");
         dto.setFullAccess(false);

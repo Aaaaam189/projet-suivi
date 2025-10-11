@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 public class ProductionDto {
     private Long id;
     private Long projetId;
+    private String projetNom;
     private String projetReference;
     private StatutProduction statut;
     private LocalDateTime dateLancement;
@@ -17,8 +18,7 @@ public class ProductionDto {
     private String lanceParNom;
     private String valideParNom;
     private String notes;
-    private String ligneProduction;
-    private String responsableProduction;
     private LocalDateTime dateCreation;
     private LocalDateTime dateModification;
+    private Boolean enRetard;
 }

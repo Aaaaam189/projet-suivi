@@ -16,6 +16,8 @@ public class ReceptionDto {
     private String numeroReception;
     private Long bonCommandeId;
     private String numeroBonCommande;
+    private Long projetId;
+    private String projetReference;
     private LocalDateTime dateReception;
     private String numeroBonLivraison;
     private List<LigneReceptionDto> lignes;

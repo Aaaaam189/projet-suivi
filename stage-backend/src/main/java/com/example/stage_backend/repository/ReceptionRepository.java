@@ -17,8 +17,6 @@ public interface ReceptionRepository extends JpaRepository<Reception, Long> {
 
     List<Reception> findByBonCommandeId(Long bonCommandeId);
 
-    @Query("SELECT r FROM Reception r WHERE r.bonCommande.projet.id = :projetId")
-    List<Reception> findByProjetId(@Param("projetId") Long projetId);
 
     List<Reception> findByStatut(StatutReception statut);
 
@@ -26,4 +24,9 @@ public interface ReceptionRepository extends JpaRepository<Reception, Long> {
     List<Reception> findByPeriode(@Param("dateDebut") LocalDateTime dateDebut, @Param("dateFin") LocalDateTime dateFin);
 
     boolean existsByNumeroReception(String numeroReception);
+
+    List<Reception> findByProjetId(Long projetId);
+
+    boolean existsByBonCommandeId(Long bonCommandeId);
+
 }

@@ -24,7 +24,7 @@ public class ExpeditionController {
     private ExpeditionService expeditionService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_ADMIN')") // 🚚 Logistique - expédition produits finis
     public ResponseEntity<ExpeditionDto> createExpedition(
             @RequestBody CreateExpeditionDto dto,
             Authentication authentication) {
@@ -34,7 +34,7 @@ public class ExpeditionController {
     }
 
     @PostMapping("/{id}/documents")
-    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_ADMIN')") // 🚚 Logistique - gestion documents expédition
     public ResponseEntity<ExpeditionDto> uploadShippingDocuments(
             @PathVariable Long id,
             @RequestPart("files") List<MultipartFile> files,
@@ -49,7 +49,7 @@ public class ExpeditionController {
     }
 
     @PutMapping("/{id}/statut")
-    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_ADMIN')") // 🚚 Logistique - suivi expédition
     public ResponseEntity<ExpeditionDto> updateStatutExpedition(
             @PathVariable Long id,
             @RequestParam StatutExpedition statut,
@@ -74,9 +74,23 @@ public class ExpeditionController {
     }
 
     @GetMapping("/en-retard")
-    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')") // 🚚 Logistique - suivi retards
     public ResponseEntity<List<ExpeditionDto>> getExpeditionsEnRetard() {
         List<ExpeditionDto> expeditions = expeditionService.getExpeditionsEnRetard();
         return ResponseEntity.ok(expeditions);
+    }
+
+    @GetMapping
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<List<ExpeditionDto>> getAllExpeditions() {
+        List<ExpeditionDto> expeditions = expeditionService.getAllExpeditions();
+        return ResponseEntity.ok(expeditions);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ROLE_ADMIN')") // 👨‍💼 Administrateur - suppression
+    public ResponseEntity<Void> deleteExpedition(@PathVariable Long id) {
+        expeditionService.deleteExpedition(id);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -34,6 +34,7 @@ public class Nomenclature {
     @Column(precision = 10, scale = 2)
     private BigDecimal prixUnitaire;
 
+    @Column(name = "fournisseur_prevu")
     private String fournisseurPrevu;
 
     @Column(columnDefinition = "TEXT")
@@ -48,4 +49,3 @@ public class Nomenclature {
     @JoinColumn(name = "bon_commande_id")
     private BonCommande bonCommande;
 }
-

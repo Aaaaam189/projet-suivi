@@ -37,13 +37,9 @@ public class NomenclatureService {
     @Autowired
     private NotificationService notificationService;
 
-
-    public NomenclatureDto createNomenclature(NomenclatureDto dto, String userEmail) {
+    public NomenclatureDto createNomenclature(NomenclatureDto dto, User user) {
         Projet projet = projetRepository.findById(dto.getProjetId())
                 .orElseThrow(() -> new RessourceNotFoundException("Projet non trouvé"));
-
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RessourceNotFoundException("Utilisateur non trouvé"));
 
         Nomenclature nomenclature = new Nomenclature();
         nomenclature.setProjet(projet);
@@ -78,38 +74,20 @@ public class NomenclatureService {
         return convertToDto(nomenclature);
     }
 
-    public NomenclatureDto updateNomenclature(Long id, NomenclatureDto dto, String userEmail) {
+    public NomenclatureDto updateNomenclature(Long id, NomenclatureDto dto, User user) {
         Nomenclature nomenclature = nomenclatureRepository.findById(id)
                 .orElseThrow(() -> new RessourceNotFoundException("Nomenclature non trouvée"));
 
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RessourceNotFoundException("Utilisateur non trouvé"));
-
-        if (dto.getDesignation() != null) {
-            nomenclature.setDesignation(dto.getDesignation());
-        }
-        if (dto.getQuantite() != null) {
-            nomenclature.setQuantite(dto.getQuantite());
-        }
-        if (dto.getUnite() != null) {
-            nomenclature.setUnite(dto.getUnite());
-        }
-        if (dto.getPrixUnitaire() != null) {
-            nomenclature.setPrixUnitaire(dto.getPrixUnitaire());
-        }
-        if (dto.getFournisseurPrevu() != null) {
-            nomenclature.setFournisseurPrevu(dto.getFournisseurPrevu());
-        }
-        if (dto.getSpecifications() != null) {
-            nomenclature.setSpecifications(dto.getSpecifications());
-        }
-        if (dto.getStatut() != null) {
-            nomenclature.setStatut(dto.getStatut());
-        }
+        if (dto.getDesignation() != null) nomenclature.setDesignation(dto.getDesignation());
+        if (dto.getQuantite() != null) nomenclature.setQuantite(dto.getQuantite());
+        if (dto.getUnite() != null) nomenclature.setUnite(dto.getUnite());
+        if (dto.getPrixUnitaire() != null) nomenclature.setPrixUnitaire(dto.getPrixUnitaire());
+        if (dto.getFournisseurPrevu() != null) nomenclature.setFournisseurPrevu(dto.getFournisseurPrevu());
+        if (dto.getSpecifications() != null) nomenclature.setSpecifications(dto.getSpecifications());
+        if (dto.getStatut() != null) nomenclature.setStatut(dto.getStatut());
 
         nomenclature = nomenclatureRepository.save(nomenclature);
 
-        // Ajouter à l'historique
         historiqueService.ajouterHistorique(nomenclature.getProjet(), TypeAction.MODIFICATION,
                 "Modification de l'article : " + nomenclature.getReference(),
                 user, null, null);
@@ -117,14 +95,10 @@ public class NomenclatureService {
         return convertToDto(nomenclature);
     }
 
-    public void deleteNomenclature(Long id, String userEmail) {
+    public void deleteNomenclature(Long id, User user) {
         Nomenclature nomenclature = nomenclatureRepository.findById(id)
                 .orElseThrow(() -> new RessourceNotFoundException("Nomenclature non trouvée"));
 
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RessourceNotFoundException("Utilisateur non trouvé"));
-
-        // Vérifier qu'il n'y a pas de bon de commande associé
         if (nomenclature.getBonCommande() != null) {
             throw new RuntimeException("Impossible de supprimer cet article car il est lié à un bon de commande");
         }
@@ -134,7 +108,6 @@ public class NomenclatureService {
 
         nomenclatureRepository.deleteById(id);
 
-        // Ajouter à l'historique
         historiqueService.ajouterHistorique(projet, TypeAction.MODIFICATION,
                 "Suppression de l'article : " + reference,
                 user, null, null);
@@ -144,6 +117,63 @@ public class NomenclatureService {
         return nomenclatureRepository.findNonCommandees(projetId).stream()
                 .map(this::convertToDto)
                 .collect(Collectors.toList());
+    }
+
+    // New methods for user-based access
+    public List<NomenclatureDto> getNomenclaturesByProjet(Long projetId, User user) {
+        // Check access
+        if (!canUserViewNomenclatures(projetId, user)) {
+            throw new RuntimeException("Access denied");
+        }
+        return getNomenclaturesByProjet(projetId);
+    }
+
+    public NomenclatureDto getNomenclature(Long id, User user) {
+        Nomenclature nomenclature = nomenclatureRepository.findById(id)
+                .orElseThrow(() -> new RessourceNotFoundException("Nomenclature non trouvée"));
+
+        if (!canUserViewNomenclature(id, user)) {
+            throw new RuntimeException("Access denied");
+        }
+
+        return convertToDto(nomenclature);
+    }
+
+    public List<NomenclatureDto> getNomenclaturesNonCommandees(Long projetId, User user) {
+        // Check access
+        if (!canUserViewNomenclatures(projetId, user)) {
+            throw new RuntimeException("Access denied");
+        }
+        return getNomenclaturesNonCommandees(projetId);
+    }
+
+    // Access control methods
+    public boolean canUserViewNomenclatures(Long projetId, User user) {
+        if (user.getRole() == Role.ROLE_ADMIN) return true;
+
+        Projet projet = projetRepository.findById(projetId).orElse(null);
+        if (projet == null) return false;
+
+        if (user.getRole() == Role.ROLE_CHEF_PROJET &&
+                projet.getChefProjet() != null &&
+                projet.getChefProjet().getId().equals(user.getId())) {
+            return true;
+        }
+
+        if (user.getRole() == Role.ROLE_ACHETEUR) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public boolean canUserViewNomenclature(Long nomenclatureId, User user) {
+        if (user.getRole() == Role.ROLE_ADMIN) return true;
+
+        Nomenclature nomenclature = nomenclatureRepository.findById(nomenclatureId).orElse(null);
+        if (nomenclature == null) return false;
+
+        return canUserViewNomenclatures(nomenclature.getProjet().getId(), user);
     }
 
     private NomenclatureDto convertToDto(Nomenclature nomenclature) {
@@ -167,74 +197,44 @@ public class NomenclatureService {
         return dto;
     }
 
-    public List<NomenclatureDto> importFromExcel(Long projetId, MultipartFile file, User user)
-            throws IOException {
-
+    public List<NomenclatureDto> importFromExcel(Long projetId, MultipartFile file, User user) throws IOException {
         Projet projet = projetRepository.findById(projetId)
                 .orElseThrow(() -> new RessourceNotFoundException("Projet non trouvé"));
 
         List<Nomenclature> nomenclatures = new ArrayList<>();
-
         try (InputStream inputStream = file.getInputStream();
              Workbook workbook = WorkbookFactory.create(inputStream)) {
 
             Sheet sheet = workbook.getSheetAt(0);
             Iterator<Row> rowIterator = sheet.iterator();
-
-            // Skip header row if present
-            if (rowIterator.hasNext()) {
-                rowIterator.next();
-            }
+            if (rowIterator.hasNext()) rowIterator.next(); // skip header
 
             while (rowIterator.hasNext()) {
                 Row row = rowIterator.next();
-
                 if (row.getCell(0) != null && !row.getCell(0).toString().trim().isEmpty()) {
                     Nomenclature nomenclature = new Nomenclature();
                     nomenclature.setProjet(projet);
-
-                    // Reference (Column A)
                     nomenclature.setReference(getCellValueAsString(row.getCell(0)));
-
-                    // Designation (Column B)
                     nomenclature.setDesignation(getCellValueAsString(row.getCell(1)));
-
-                    // Quantite (Column C)
                     Cell quantiteCell = row.getCell(2);
-                    if (quantiteCell != null) {
-                        nomenclature.setQuantite((int) quantiteCell.getNumericCellValue());
-                    }
-
-                    // Unite (Column D)
+                    if (quantiteCell != null) nomenclature.setQuantite((int) quantiteCell.getNumericCellValue());
                     nomenclature.setUnite(getCellValueAsString(row.getCell(3)));
-
-                    // Prix Unitaire (Column E)
                     Cell prixCell = row.getCell(4);
-                    if (prixCell != null) {
-                        nomenclature.setPrixUnitaire(BigDecimal.valueOf(prixCell.getNumericCellValue()));
-                    }
-
-                    // Fournisseur Prevu (Column F)
+                    if (prixCell != null) nomenclature.setPrixUnitaire(BigDecimal.valueOf(prixCell.getNumericCellValue()));
                     nomenclature.setFournisseurPrevu(getCellValueAsString(row.getCell(5)));
-
-                    // Specifications (Column G)
                     nomenclature.setSpecifications(getCellValueAsString(row.getCell(6)));
-
                     nomenclature.setStatut(StatutNomenclature.A_COMMANDER);
                     nomenclatures.add(nomenclature);
                 }
             }
         }
 
-        // Save all nomenclatures
         nomenclatures = nomenclatureRepository.saveAll(nomenclatures);
 
-        // Add to history
         historiqueService.ajouterHistorique(projet, TypeAction.IMPORT,
                 "Import Excel de " + nomenclatures.size() + " articles",
                 user, null, "Fichier: " + file.getOriginalFilename());
 
-        // Notify
         if (projet.getChefProjet() != null && !projet.getChefProjet().getId().equals(user.getId())) {
             notificationService.creerNotification(projet.getChefProjet(),
                     "Import nomenclature",
@@ -242,31 +242,38 @@ public class NomenclatureService {
                     TypeNotification.NOMENCLATURE_IMPORTEE, projet);
         }
 
-        return nomenclatures.stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
+        return nomenclatures.stream().map(this::convertToDto).collect(Collectors.toList());
     }
 
     private String getCellValueAsString(Cell cell) {
-        if (cell == null) {
-            return "";
-        }
-
+        if (cell == null) return "";
         switch (cell.getCellType()) {
-            case STRING:
-                return cell.getStringCellValue();
+            case STRING: return cell.getStringCellValue();
             case NUMERIC:
-                if (DateUtil.isCellDateFormatted(cell)) {
-                    return cell.getDateCellValue().toString();
-                } else {
-                    return String.valueOf((long) cell.getNumericCellValue());
-                }
-            case BOOLEAN:
-                return String.valueOf(cell.getBooleanCellValue());
-            case FORMULA:
-                return cell.getCellFormula();
-            default:
-                return "";
+                if (DateUtil.isCellDateFormatted(cell)) return cell.getDateCellValue().toString();
+                else return String.valueOf((long) cell.getNumericCellValue());
+            case BOOLEAN: return String.valueOf(cell.getBooleanCellValue());
+            case FORMULA: return cell.getCellFormula();
+            default: return "";
+        }
+    }
+
+
+    public List<NomenclatureDto> getAllNomenclatures(User currentUser) {
+        if (currentUser.getRole() == Role.ROLE_ADMIN) {
+            // ADMIN can see all nomenclatures
+            return nomenclatureRepository.findAll().stream()
+                    .map(this::convertToDto)
+                    .collect(Collectors.toList());
+        } else if (currentUser.getRole() == Role.ROLE_CHEF_PROJET) {
+            // CHEF_PROJET can only see nomenclatures from their projects
+            List<Nomenclature> nomenclatures = nomenclatureRepository.findByChefProjetIdWithProject(currentUser.getId());
+            return nomenclatures.stream()
+                    .map(this::convertToDto)
+                    .collect(Collectors.toList());
+        } else {
+            // Other roles - return empty or implement based on your business logic
+            return new ArrayList<>();
         }
     }
 }

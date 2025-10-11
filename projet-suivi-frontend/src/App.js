@@ -25,7 +25,7 @@ import PrivateRoute from './components/PrivateRoute';
 import Dashboard from './pages/Dashboard';
 import Projects from './pages/projects/Projects';
 import ProjectDetail from './pages/projects/ProjectDetail';
-import CreateProject from './pages/projects/CreateProject';
+import CreateProject from './pages/projects/CreateProject'; // Fixed import
 import Clients from './pages/clients/Clients';
 import Suppliers from './pages/suppliers/Suppliers';
 import PurchaseOrders from './pages/orders/PurchaseOrders';
@@ -34,7 +34,10 @@ import Documents from './pages/documents/Documents';
 import Notifications from './pages/Notifications';
 import Profile from './pages/Profile';
 import Reports from './pages/Reports';
-import Users from './pages/users/Users'; // <-- imported Users page
+import Users from './pages/users/Users'; 
+import Production from './pages/production/Production';
+import Expeditions from './pages/expeditions/Expeditions';
+import Nomenclatures from './pages/nomenclature/Nomenclatures';
 
 // Create theme with language-aware font selection
 const createAppTheme = (language = 'fr') => createTheme({
@@ -124,7 +127,9 @@ function AppRoutes() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/reset_password" element={<ResetPassword />} />
+
+        <Route path="/test" element={<div>Test Route Working!</div>} />
 
         {/* Root redirect */}
         <Route
@@ -141,8 +146,11 @@ function AppRoutes() {
 
             {/* Projects */}
             <Route path="/projects" element={<Projects />} />
-            <Route path="/projects/new" element={<CreateProject />} />
-            <Route path="/projects/:id" element={<ProjectDetail />} />
+            <Route path="/project-detail/:id" element={<ProjectDetail />} />
+            <Route path="/projects/new" element={<CreateProject />} /> {/* Fixed route */}
+
+            {/* Nomenclature */}
+            <Route path="/nomenclature" element={<Nomenclatures />} />
 
             {/* Clients & Suppliers */}
             <Route path="/clients" element={<Clients />} />
@@ -151,6 +159,8 @@ function AppRoutes() {
             {/* Orders & Receptions */}
             <Route path="/purchase-orders" element={<PurchaseOrders />} />
             <Route path="/receptions" element={<Receptions />} />
+            <Route path="/production" element={<Production />} />
+            <Route path="/expeditions" element={<Expeditions />} />
 
             {/* Documents & Others */}
             <Route path="/documents" element={<Documents />} />

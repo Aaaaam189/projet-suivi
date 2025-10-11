@@ -15,6 +15,5 @@ public class ClientDto {
     private String telephone;
     private String email;
     private String contactPrincipal;
-    private boolean actif;
     private Integer nombreProjets;
 }

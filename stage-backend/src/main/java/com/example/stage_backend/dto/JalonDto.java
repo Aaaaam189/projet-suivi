@@ -24,4 +24,11 @@ public class JalonDto {
     private LocalDateTime dateValidation;
     private String valideParNom;
     private String commentaires;
+    private Long assignedUserId;
+    private String assignedUserName;
+    private LocalDateTime assignedDate;
+    private LocalDateTime dueDate;
+    private LocalDateTime soumisValidationDate;
+    private String soumisParNom;
+    private String validationComment;
 }

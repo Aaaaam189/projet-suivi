@@ -26,6 +26,11 @@ public class Reception {
     @JoinColumn(name = "bon_commande_id", nullable = false)
     private BonCommande bonCommande;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "projet_id", nullable = false)
+    private Projet projet;
+
+
     @CreationTimestamp
     private LocalDateTime dateReception;
 

@@ -11,6 +11,7 @@ import java.util.List;
 @AllArgsConstructor
 public class CreateReceptionDto {
     private Long bonCommandeId;
+    private Long projetId;
     private String numeroBonLivraison;
     private List<LigneReceptionDto> lignes;
     private String commentaires;

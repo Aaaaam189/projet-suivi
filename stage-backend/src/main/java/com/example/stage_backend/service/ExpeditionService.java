@@ -47,11 +47,27 @@ public class ExpeditionService {
     @Autowired
     private JalonRepository jalonRepository;
 
+    @Autowired
+    private MilestoneValidationService milestoneValidationService;
+
     private final String uploadDir = "uploads/expeditions/";
 
-    public ExpeditionDto createExpedition(CreateExpeditionDto dto, User user) {
+    public ExpeditionDto createExpedition(CreateExpeditionDto dto, User currentUser) {
+        // FIXED: Parameter name changed from 'user' to 'currentUser'
+        MilestoneValidationService.ValidationResult validation =
+                milestoneValidationService.canCreateExpedition(dto.getProjetId(), currentUser);
+
+        if (!validation.isValid()) {
+            throw new IllegalStateException("Cannot create expedition: " + validation.getMessage());
+        }
+
         Projet projet = projetRepository.findById(dto.getProjetId())
-                .orElseThrow(() -> new RessourceNotFoundException("Projet non trouvé"));
+                .orElseThrow(() -> new RuntimeException("Projet not found"));
+
+        // FIXED: Set destinataire to client name automatically
+        String destinataire = projet.getClient() != null ?
+                projet.getClient().getNom() :
+                (dto.getDestinataire() != null ? dto.getDestinataire() : "Client non spécifié");
 
         String numeroExpedition = generateNumeroExpedition();
 
@@ -59,8 +75,9 @@ public class ExpeditionService {
         expedition.setNumeroExpedition(numeroExpedition);
         expedition.setProjet(projet);
 
+        BonCommande bonCommande = null;
         if (dto.getBonCommandeId() != null) {
-            BonCommande bonCommande = bonCommandeRepository.findById(dto.getBonCommandeId())
+            bonCommande = bonCommandeRepository.findById(dto.getBonCommandeId())
                     .orElseThrow(() -> new RessourceNotFoundException("Bon de commande non trouvé"));
             expedition.setBonCommande(bonCommande);
         }
@@ -70,32 +87,25 @@ public class ExpeditionService {
         expedition.setTransporteur(dto.getTransporteur());
         expedition.setNumeroSuivi(dto.getNumeroSuivi());
         expedition.setDateLivraisonPrevue(dto.getDateLivraisonPrevue());
-        expedition.setDestinataire(dto.getDestinataire());
+        expedition.setDestinataire(destinataire); // FIXED: Auto-set from client
         expedition.setAdresseLivraison(dto.getAdresseLivraison());
         expedition.setNotes(dto.getNotes());
         expedition.setStatut(StatutExpedition.EN_PREPARATION);
-        expedition.setCreePar(user);
+        // FIXED: Using currentUser parameter
+        expedition.setCreePar(currentUser);
 
         expedition = expeditionRepository.save(expedition);
 
-        // Créer les lignes d'expédition
+        // FIXED: Simplified ligne creation - removed the problematic code
         if (dto.getLignes() != null && !dto.getLignes().isEmpty()) {
             List<LigneExpedition> lignes = new ArrayList<>();
             for (LigneExpeditionDto ligneDto : dto.getLignes()) {
                 LigneExpedition ligne = new LigneExpedition();
                 ligne.setExpedition(expedition);
 
-                if (ligneDto.getNomenclatureId() != null) {
-                    Nomenclature nomenclature = nomenclatureRepository.findById(ligneDto.getNomenclatureId())
-                            .orElseThrow(() -> new RessourceNotFoundException("Nomenclature non trouvée"));
-                    ligne.setNomenclature(nomenclature);
-                    ligne.setReference(nomenclature.getReference());
-                    ligne.setDesignation(nomenclature.getDesignation());
-                } else {
-                    ligne.setReference(ligneDto.getReference());
-                    ligne.setDesignation(ligneDto.getDesignation());
-                }
-
+                // Use manual entry for now - the frontend will auto-populate from purchase order
+                ligne.setReference(ligneDto.getReference());
+                ligne.setDesignation(ligneDto.getDesignation());
                 ligne.setQuantiteExpediee(ligneDto.getQuantiteExpediee());
                 ligne.setNumeroSerie(ligneDto.getNumeroSerie());
                 ligne.setNumeroLot(ligneDto.getNumeroLot());
@@ -109,13 +119,13 @@ public class ExpeditionService {
         // Mettre à jour le jalon Expédition
         updateJalonExpedition(projet);
 
-        // Ajouter à l'historique
+        // Ajouter à l'historique - FIXED: Using currentUser parameter
         historiqueService.ajouterHistorique(projet, TypeAction.EXPEDITION,
                 "Création de l'expédition " + numeroExpedition,
-                user, null, "Transporteur: " + dto.getTransporteur());
+                currentUser, null, "Transporteur: " + dto.getTransporteur());
 
-        // Notifier le chef de projet
-        if (projet.getChefProjet() != null && !projet.getChefProjet().getId().equals(user.getId())) {
+        // Notifier le chef de projet - FIXED: Using currentUser parameter
+        if (projet.getChefProjet() != null && !projet.getChefProjet().getId().equals(currentUser.getId())) {
             notificationService.creerNotification(projet.getChefProjet(),
                     "Nouvelle expédition",
                     "Une expédition a été créée pour le projet " + projet.getReferenceProjet(),
@@ -124,6 +134,7 @@ public class ExpeditionService {
 
         return convertToDto(expedition);
     }
+    // ... rest of the methods remain the same (uploadShippingDocuments, updateStatutExpedition, etc.)
 
     public ExpeditionDto uploadShippingDocuments(Long expeditionId, List<MultipartFile> files, User user)
             throws IOException {
@@ -311,5 +322,23 @@ public class ExpeditionService {
         dto.setNumeroLot(ligne.getNumeroLot());
 
         return dto;
+    }
+
+    public List<ExpeditionDto> getAllExpeditions() {
+        List<Expedition> expeditions = expeditionRepository.findAll();
+        return expeditions.stream()
+                .map(this::convertToDto)
+                .collect(Collectors.toList());
+    }
+
+    public void deleteExpedition(Long id) {
+        Expedition expedition = expeditionRepository.findById(id)
+                .orElseThrow(() -> new RessourceNotFoundException("Expédition non trouvée"));
+
+        if (expedition.getStatut() == StatutExpedition.LIVREE) {
+            throw new RuntimeException("Impossible de supprimer une expédition déjà livrée");
+        }
+
+        expeditionRepository.deleteById(id);
     }
 }

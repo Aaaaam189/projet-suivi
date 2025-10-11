@@ -10,4 +10,5 @@ import lombok.NoArgsConstructor;
 public class ValidationJalonDto {
     private String commentaires;
     private boolean valide;
+    private boolean forceValidation;
 }

@@ -22,13 +22,10 @@ public class ReceptionController {
     private ReceptionService receptionService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_LOGISTIQUE', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_ADMIN')") // 🚚 Logistique - réception des articles
     public ResponseEntity<ReceptionDto> createReception(@RequestBody CreateReceptionDto dto,
                                                         Authentication authentication) {
-        // Cast the principal to User since that's what your JWT filter provides
         User currentUser = (User) authentication.getPrincipal();
-
-        // Pass the User object directly to the service
         ReceptionDto reception = receptionService.createReceptionWithUser(dto, currentUser);
         return new ResponseEntity<>(reception, HttpStatus.CREATED);
     }
@@ -55,10 +52,18 @@ public class ReceptionController {
     }
 
     @PutMapping("/{id}/valider")
-    @PreAuthorize("hasAnyRole('ROLE_ACHETEUR', 'ROLE_LOGISTIQUE', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_LOGISTIQUE', 'ROLE_CHEF_PROJET', 'ROLE_ADMIN')") // 🚚 Logistique - gestion réceptions
     public ResponseEntity<ReceptionDto> validerReception(@PathVariable Long id,
                                                          Authentication authentication) {
-        ReceptionDto reception = receptionService.validerReception(id, authentication.getName());
+        User currentUser = (User) authentication.getPrincipal();
+        ReceptionDto reception = receptionService.validerReception(id, currentUser);
         return ResponseEntity.ok(reception);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ROLE_ADMIN')") // 👨‍💼 Administrateur - suppression
+    public ResponseEntity<Void> deleteReception(@PathVariable Long id) {
+        receptionService.deleteReception(id);
+        return ResponseEntity.noContent().build();
     }
 }

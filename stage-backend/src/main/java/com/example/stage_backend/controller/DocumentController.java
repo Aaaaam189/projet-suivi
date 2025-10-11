@@ -2,6 +2,7 @@ package com.example.stage_backend.controller;
 
 import com.example.stage_backend.dto.DocumentDto;
 import com.example.stage_backend.dto.UploadDocumentDto;
+import com.example.stage_backend.model.User;
 import com.example.stage_backend.service.DocumentService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
@@ -29,15 +30,20 @@ public class DocumentController {
     private DocumentService documentService;
 
     @PostMapping("/upload")
-    @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<DocumentDto> uploadDocument(@RequestPart("document") UploadDocumentDto dto,
-                                                      @RequestPart("file") MultipartFile file,
-                                                      Authentication authentication) {
+    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')") // 🧑‍💼 Chef de projet - gestion documents
+    public ResponseEntity<?> uploadDocument(
+            @RequestPart("document") UploadDocumentDto dto,
+            @RequestPart("file") MultipartFile file,
+            Authentication authentication) {
         try {
-            DocumentDto document = documentService.uploadDocument(dto, file, authentication.getName());
+            User currentUser = (User) authentication.getPrincipal();
+            DocumentDto document = documentService.uploadDocument(dto, file, currentUser);
             return new ResponseEntity<>(document, HttpStatus.CREATED);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IOException e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur lors de l'upload du fichier"));
         }
     }
 
@@ -61,7 +67,6 @@ public class DocumentController {
         try {
             byte[] data = documentService.downloadDocument(id);
             ByteArrayResource resource = new ByteArrayResource(data);
-
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"document\"")
                     .contentType(MediaType.APPLICATION_OCTET_STREAM)
@@ -73,10 +78,11 @@ public class DocumentController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_CHEF_PROJET', 'ROLE_ADMIN')") // 🧑‍💼 Chef de projet - gestion documents
     public ResponseEntity<Void> deleteDocument(@PathVariable Long id, Authentication authentication) {
         try {
-            documentService.deleteDocument(id, authentication.getName());
+            User currentUser = (User) authentication.getPrincipal();
+            documentService.deleteDocument(id, currentUser);
             return ResponseEntity.noContent().build();
         } catch (IOException e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();

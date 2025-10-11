@@ -36,31 +36,20 @@ public class SecurityConfiguration {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(authorize -> authorize
-                        // Routes d'authentification
+                        // Public endpoints
                         .requestMatchers("/auth/**").permitAll()
+                        .requestMatchers("/users/forgot_password").permitAll()
+                        .requestMatchers("/users/reset_password").permitAll()
 
-                        // TEMPORARILY ALLOW ALL PROJECT ENDPOINTS FOR TESTING
-                        .requestMatchers("/api/projets/add").authenticated()
-                        .requestMatchers("/api/clients/**").permitAll()
-                        .requestMatchers("/api/nomenclatures/**").permitAll()
-                        .requestMatchers("/api/bons-commande/**").permitAll()
-                        .requestMatchers("/api/documents/**").permitAll()
-                        .requestMatchers("/api/notifications/**").permitAll()
+                        // API endpoints - secured by method security
+                        .requestMatchers("/api/**").authenticated()
+                        .requestMatchers("/employees/**").authenticated()
+                        .requestMatchers("/users/**").authenticated()
 
-                        // Routes Admin existantes
+                        // Admin only endpoints
                         .requestMatchers("/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/stats/**").permitAll()
-                        .requestMatchers("/employees/**").permitAll()
-                        .requestMatchers("/employee/**").hasRole("EMPLOYEE")
-                        .requestMatchers("/users/me").authenticated()
 
-
-                        .requestMatchers("/users/").hasRole("ADMIN")
-                        .requestMatchers("/users/employees").hasRole("ADMIN")
-                        .requestMatchers("/users/roles").hasRole("ADMIN")
-                        .requestMatchers("/users/test").permitAll()
-
-                        // Toute autre requête doit être authentifiée
+                        // Any other request must be authenticated
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
@@ -79,12 +68,11 @@ public class SecurityConfiguration {
                 List.of("http://localhost:3000", "http://localhost:3001", "http://localhost:3002")
         );
         configuration.setAllowedMethods(List.of("GET","POST","PUT","DELETE","OPTIONS"));
-        configuration.setAllowedHeaders(List.of("*")); // headers can stay wildcard
+        configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }
-
 }

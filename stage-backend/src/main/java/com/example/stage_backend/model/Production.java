@@ -36,9 +36,6 @@ public class Production {
     private User validePar;
 
     private String notes;
-    private String ligneProduction;
-    private String responsableProduction;
-
     @CreationTimestamp
     private LocalDateTime dateCreation;
 

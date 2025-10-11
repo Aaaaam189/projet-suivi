@@ -12,6 +12,8 @@ import java.util.Optional;
 
 @Repository
 public interface ExpeditionRepository extends JpaRepository<Expedition, Long> {
+    List<Expedition> findAll();
+
     Optional<Expedition> findByNumeroExpedition(String numeroExpedition);
 
     List<Expedition> findByProjetId(Long projetId);

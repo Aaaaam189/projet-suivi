@@ -27,4 +27,7 @@ public interface BonCommandeRepository extends JpaRepository<BonCommande, Long> 
     boolean existsByNumeroBon(String numeroBon);
 
     List<BonCommande> findByStatutIn(List<StatutBonCommande> statuts);
+
+    @Query("SELECT bc FROM BonCommande bc WHERE bc.projet.chefProjet.id = :chefProjetId")
+    List<BonCommande> findByProjetChefProjetId(@Param("chefProjetId") Long chefProjetId);
 }

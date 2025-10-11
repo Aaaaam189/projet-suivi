@@ -53,7 +53,7 @@ public class UserController {
 
     // Get all users - ADMIN ONLY
     @GetMapping("/")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public ResponseEntity<List<User>> allUsers() {
         List <User> users = userService.getAllUsers();
         return ResponseEntity.ok(users);
@@ -61,7 +61,7 @@ public class UserController {
 
     // Get all employees - ADMIN ONLY
     @GetMapping("/employees")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public List<UserDto> getAllEmployees() {
         return userService.getAllEmployees();
     }
@@ -127,7 +127,7 @@ public class UserController {
 
     // Change password - Users can change their own password OR admin can change any user's password
     @PutMapping("/{id}/changer-mot-de-passe")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN') or #id == authentication.principal.id")
+    @PreAuthorize("hasRole('ROLE_ADMIN') or #id == authentication.principal.id")
     public ResponseEntity<String> changePassword(@PathVariable("id") Long id, @RequestBody ChangePasswordDto changePasswordDto){
         try {
             userService.changePassword(id, changePasswordDto);
@@ -139,7 +139,7 @@ public class UserController {
 
     // Create user - ADMIN ONLY
     @PostMapping
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public ResponseEntity<UserDto> createUser(@RequestBody UserDto userDto){
         UserDto savedUser = userService.createUser(userDto);
         return new ResponseEntity<>(savedUser, HttpStatus.CREATED);
@@ -147,7 +147,7 @@ public class UserController {
 
     // Get user by ID - ADMIN ONLY (or user viewing their own profile)
     @GetMapping("{id}")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN') or #id == authentication.principal.id")
+    @PreAuthorize("hasRole('ROLE_ADMIN') or #id == authentication.principal.id")
     public ResponseEntity<User> getUserById(@PathVariable("id") Long id){
         User user = userService.getUserRaw(id);
         return ResponseEntity.ok(user);
@@ -167,7 +167,7 @@ public class UserController {
 
     // Get all users - ADMIN ONLY
     @GetMapping
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public ResponseEntity<List<UserDto>> getAllUsers(){
         List<UserDto> userDtos = userService.getAllEmployees();
         return ResponseEntity.ok(userDtos);
@@ -175,7 +175,7 @@ public class UserController {
 
     // Get users by roles - ADMIN ONLY
     @GetMapping("/roles")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public ResponseEntity<List<UserDto>> getUsersByRoles(
             @RequestParam(value = "roles") List<Role> roles){
         List<UserDto> userDtos = userService.getUsersByRole(roles);
@@ -184,7 +184,7 @@ public class UserController {
 
     // Update user - ADMIN ONLY (or user updating their own profile)
     @PutMapping("{id}")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN') or #id == authentication.principal.id")
+    @PreAuthorize("hasRole('ROLE_ADMIN') or #id == authentication.principal.id")
     public ResponseEntity<UserDto> updateUser(@PathVariable("id") Long id, @RequestBody UserDto userDto){
         UserDto updatedUser = userService.updateUser(id, userDto);
         return ResponseEntity.ok(updatedUser);
@@ -192,7 +192,7 @@ public class UserController {
 
     // Delete user - ADMIN ONLY
     @DeleteMapping("{id}")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public ResponseEntity<String> deleteUser(@PathVariable("id") Long id){
         userService.deleteUser(id);
         return ResponseEntity.ok("Utilisateur supprimé avec succès");
@@ -200,7 +200,7 @@ public class UserController {
 
     // Change user role - ADMIN ONLY
     @PutMapping("{id}/role")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasRole('ROLE_ADMIN')")
     public ResponseEntity<UserDto> changeUserRole(@PathVariable("id") Long id, @RequestBody Map<String, String> request){
         String roleName = request.get("role");
         if (roleName == null) {
